@@ -3,6 +3,9 @@ import helmet from 'helmet'
 import cors from 'cors'
 import cookieParser from 'cookie-parser'
 import { createServer } from 'node:http'
+import { existsSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { dirname, join } from 'node:path'
 import { WebSocketServer } from 'ws'
 import { config } from './config.js'
 import { connectDb, closeDb } from './db.js'
@@ -18,7 +21,22 @@ import { startForexSync } from './services/forex.js'
 
 const app = express()
 app.set('trust proxy', 1)
-app.use(helmet())
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'"],
+      styleSrc: ["'self'", "'unsafe-inline'", 'https://api.fontshare.com', 'https://fonts.googleapis.com'],
+      fontSrc: ["'self'", 'data:', 'https://cdn.fontshare.com', 'https://api.fontshare.com', 'https://fonts.gstatic.com'],
+      imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
+      connectSrc: ["'self'", 'ws:', 'wss:'],
+      workerSrc: ["'self'", 'blob:'],
+      objectSrc: ["'none'"],
+      frameAncestors: ["'none'"],
+    },
+  },
+  crossOriginEmbedderPolicy: false,
+}))
 app.use(cors({ origin: config.clientOrigin, credentials: true }))
 app.use(cookieParser())
 app.use('/api', publicRoutes) // before json(): the Paystack webhook needs the raw body
@@ -29,6 +47,13 @@ app.use('/api/admin', adminRoutes)
 app.use('/api', traderExtra)
 app.use('/api', traderRoutes)
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }))
+
+// Production: serve the built site (npm run build -> dist) from the same origin as the API
+const dist = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'dist')
+if (existsSync(join(dist, 'index.html'))) {
+  app.use(express.static(dist, { index: false, maxAge: '1h', setHeaders: (res, p) => { if (/[\\/]assets[\\/]/.test(p)) res.setHeader('cache-control', 'public, max-age=31536000, immutable') } }))
+  app.get('*', (req, res) => res.sendFile(join(dist, 'index.html')))
+}
 
 // eslint-disable-next-line no-unused-vars
 app.use((err, req, res, next) => {
@@ -54,7 +79,8 @@ async function main() {
   await connectDb()
   await startFeed()
   startCryptoEngine()
-  startForexSync()
+  if (config.forexWorker) startForexSync()
+  else console.log('[forex] MT5 sync off on this instance (FOREX_WORKER=false)')
   server.listen(config.port, () => console.log(`[api] listening on http://localhost:${config.port}`))
 }
 

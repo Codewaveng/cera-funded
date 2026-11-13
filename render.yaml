@@ -1,0 +1,35 @@
+# Render blueprint: one web service that serves the site and the API on the same origin.
+# Secrets marked sync: false are typed into the Render dashboard, never committed.
+services:
+  - type: web
+    name: cera-funded
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci --include=dev && npm run build && npm ci --prefix server --omit=dev
+    startCommand: npm start --prefix server
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "20"
+      - key: MONGODB_URI
+        sync: false
+      - key: SECRETS_KEY
+        sync: false # must equal the SECRETS_KEY used to import the MT5 demos, or their passwords cannot be read
+      - key: JWT_SECRET
+        generateValue: true
+      - key: USD_NGN_RATE
+        value: "1550"
+      - key: KYC_AUTO_APPROVE
+        value: "false"
+      # The MT5 bridge runs on the Windows PC or VPS, so that machine hands out and syncs demos.
+      # Set this to true and MT5_BRIDGE_URL / MT5_BRIDGE_KEY once the bridge is reachable from Render.
+      - key: FOREX_WORKER
+        value: "false"
+      - key: ADMIN_EMAILS
+        sync: false
+      - key: PAYSTACK_SECRET_KEY
+        sync: false

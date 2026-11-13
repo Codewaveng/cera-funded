@@ -14,7 +14,10 @@ export const config = {
   env,
   isProd,
   port: Number(process.env.PORT) || 8080,
-  clientOrigin: process.env.CLIENT_ORIGIN || 'http://localhost:5180',
+  // Render sets RENDER_EXTERNAL_URL automatically, e.g. https://cera-funded.onrender.com
+  clientOrigin: process.env.CLIENT_ORIGIN || process.env.RENDER_EXTERNAL_URL || 'http://localhost:5180',
+  // Only one instance should hand out MT5 demos and sync them: the one that can reach the MT5 bridge.
+  forexWorker: process.env.FOREX_WORKER !== 'false',
   mongoUri: process.env.MONGODB_URI || '', // empty in dev = start a local mongod automatically
   jwtSecret: required('JWT_SECRET', 'dev-only-secret-change-me'),
   // Account balances are naira; crypto contracts are priced in USD.
@@ -38,7 +41,7 @@ export const config = {
   },
   paystack: {
     secret: process.env.PAYSTACK_SECRET_KEY || '',
-    callbackUrl: process.env.PAYSTACK_CALLBACK_URL || 'http://localhost:5180/dashboard/new-challenge?paid=1',
+    callbackUrl: process.env.PAYSTACK_CALLBACK_URL || `${process.env.CLIENT_ORIGIN || process.env.RENDER_EXTERNAL_URL || 'http://localhost:5180'}/dashboard/new-challenge?paid=1`,
   },
   admins: (process.env.ADMIN_EMAILS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean),
 }
