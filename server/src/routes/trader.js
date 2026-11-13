@@ -1,0 +1,227 @@
+import { Router } from 'express'
+import { z } from 'zod'
+import { User, Purchase, TradingAccount, Fill, Snapshot, Payout, Certificate, Notification, Order, Position } from '../models/index.js'
+import { config } from '../config.js'
+import { h, parse, bad, notFound, auth, purchaseRef, payoutRef } from '../lib/http.js'
+import { open } from '../lib/secret.js'
+import { quote, MARKET_INFO } from '../services/plans.js'
+import { paystackLive, paystackInit, paystackVerify, fulfil } from '../services/provisioning.js'
+import { accountState, placeOrder, closePosition, closeAll } from '../services/crypto.js'
+import { syncAccount } from '../services/forex.js'
+import { floors, notify } from '../services/risk.js'
+
+const r = Router()
+r.use(auth)
+
+const own = async (req, id) => {
+  const a = await TradingAccount.findOne({ $or: [{ code: id }, ...(id.match(/^[a-f\d]{24}$/i) ? [{ _id: id }] : [])], user: req.user._id })
+  if (!a) throw notFound('Account not found')
+  return a
+}
+
+/* ---------- profile ---------- */
+r.patch('/me', h(async (req, res) => {
+  const d = parse(z.object({ firstName: z.string().min(1).optional(), lastName: z.string().min(1).optional(), phone: z.string().max(30).optional(), country: z.string().length(2).optional() }), req.body)
+  Object.assign(req.user, d)
+  await req.user.save()
+  res.json({ user: req.user.toPublic() })
+}))
+
+r.post('/me/payout-methods', h(async (req, res) => {
+  const d = parse(z.discriminatedUnion('type', [
+    z.object({ type: z.literal('bank'), bankName: z.string().min(2), accountName: z.string().min(2), accountNumber: z.string().regex(/^\d{10}$/, 'NUBAN is 10 digits') }),
+    z.object({ type: z.literal('usdt'), network: z.enum(['TRC20', 'ERC20', 'SOL']), address: z.string().min(20) }),
+  ]), req.body)
+  const m = d.type === 'bank' ? { type: 'bank', bankName: d.bankName, accountName: d.accountName, accountNumberLast4: d.accountNumber.slice(-4) } : { type: 'usdt', network: d.network, address: d.address }
+  if (!req.user.payoutMethods.length) m.isDefault = true
+  req.user.payoutMethods.push(m)
+  await req.user.save()
+  res.status(201).json({ methods: req.user.payoutMethods })
+}))
+
+r.post('/me/kyc', h(async (req, res) => {
+  const d = parse(z.object({ docType: z.enum(['passport', 'nin', 'drivers_licence']), legalName: z.string().min(3), dob: z.string().min(8) }), req.body)
+  req.user.kyc = { status: 'pending', docType: d.docType, submittedAt: new Date() }
+  await req.user.save()
+  await notify(req.user._id, 'kyc', 'KYC submitted', 'We are reviewing your documents. Most checks finish in under 10 minutes.')
+  res.json({ kyc: req.user.kyc })
+}))
+
+/* ---------- checkout ---------- */
+const Checkout = z.object({ market: z.enum(['forex', 'crypto']), model: z.enum(['two-step', 'one-step', 'instant']), size: z.number().int(), platform: z.string().optional(), promoCode: z.string().optional() })
+
+r.post('/checkout', h(async (req, res) => {
+  const d = parse(Checkout, req.body)
+  const q = quote(d)
+  if (!q) throw bad('Unknown plan or size')
+  if (d.market === 'crypto') d.platform = 'Hyperliquid'
+  else if (!MARKET_INFO.forex.platforms.includes(d.platform || 'MT5')) throw bad('Pick MT5 or cTrader')
+  const p = await Purchase.create({ user: req.user._id, market: d.market, model: d.model, size: d.size, platform: d.platform || 'MT5', listPrice: q.listPrice, discount: q.discount, promoCode: q.promoCode, total: q.total, provider: paystackLive() ? 'paystack' : 'dev', reference: purchaseRef() })
+  if (paystackLive()) return res.status(201).json({ purchase: p, payUrl: await paystackInit(p, req.user.email) })
+  res.status(201).json({ purchase: p, devConfirm: `/api/checkout/${p.reference}/dev-confirm` })
+}))
+
+// Dev only: simulate a successful payment
+r.post('/checkout/:ref/dev-confirm', h(async (req, res) => {
+  if (config.isProd || paystackLive()) throw bad('Not available')
+  const p = await Purchase.findOne({ reference: req.params.ref, user: req.user._id })
+  if (!p) throw notFound()
+  const done = await fulfil(p._id, p.total)
+  res.json({ purchase: done, account: await TradingAccount.findById(done.account) })
+}))
+
+r.get('/checkout/:ref', h(async (req, res) => {
+  let p = await Purchase.findOne({ reference: req.params.ref, user: req.user._id })
+  if (!p) throw notFound()
+  if (p.status === 'pending' && paystackLive()) {
+    const ok = await paystackVerify(p.reference)
+    if (ok) p = await fulfil(p._id, ok.amount / 100)
+  }
+  res.json({ purchase: p })
+}))
+
+/* ---------- accounts ---------- */
+const view = async (a) => {
+  const base = a.toObject()
+  delete base.mt5?.tradePasswordSealed
+  const f = floors(a)
+  const out = { ...base, floors: f }
+  if (a.market === 'crypto') {
+    const st = await accountState(a)
+    Object.assign(out, { equity: st.equity, unrealized: st.unrealized, available: st.available, usedMargin: st.usedMargin, openPositions: st.positions.length })
+  }
+  out.dailyUsed = Math.max(0, (a.dayStartBalance - out.equity) / (a.size * a.rules.daily))
+  out.profit = out.equity - a.size
+  return out
+}
+
+r.get('/accounts', h(async (req, res) => {
+  const list = await TradingAccount.find({ user: req.user._id }).sort({ createdAt: -1 })
+  res.json({ accounts: await Promise.all(list.map(view)) })
+}))
+
+r.get('/accounts/:id', h(async (req, res) => {
+  const a = await own(req, req.params.id)
+  const [snaps, fills] = await Promise.all([
+    Snapshot.find({ account: a._id }).sort({ at: -1 }).limit(500).lean(),
+    Fill.find({ account: a._id }).sort({ createdAt: -1 }).limit(50).lean(),
+  ])
+  res.json({ account: await view(a), equity: snaps.reverse(), fills })
+}))
+
+r.get('/accounts/:id/credentials', h(async (req, res) => {
+  const a = await TradingAccount.findOne({ _id: (await own(req, req.params.id))._id }).select('+mt5.tradePasswordSealed')
+  if (a.market !== 'forex') throw bad('Crypto accounts trade inside the Cera terminal')
+  res.json({ login: a.mt5?.login, server: a.mt5?.server, password: open(a.mt5?.tradePasswordSealed) })
+}))
+
+r.post('/accounts/:id/sync', h(async (req, res) => {
+  const a = await own(req, req.params.id)
+  if (a.market === 'forex') await syncAccount(a)
+  res.json({ account: await view(await TradingAccount.findById(a._id)) })
+}))
+
+/* ---------- crypto trading ---------- */
+const OrderIn = z.object({
+  coin: z.string().toUpperCase(),
+  side: z.enum(['long', 'short']),
+  type: z.enum(['market', 'limit', 'stop']),
+  margin: z.number().positive(),
+  lev: z.number().int().min(1).max(50),
+  price: z.number().positive().optional(),
+  tp: z.number().positive().optional(),
+  sl: z.number().positive().optional(),
+  reduceOnly: z.boolean().default(false),
+  postOnly: z.boolean().default(false),
+})
+
+r.get('/accounts/:id/trading', h(async (req, res) => {
+  const a = await own(req, req.params.id)
+  const st = await accountState(a)
+  const fills = await Fill.find({ account: a._id }).sort({ createdAt: -1 }).limit(40).lean()
+  res.json({ account: await view(a), ...st, fills, rate: config.usdNgn })
+}))
+
+r.post('/accounts/:id/orders', h(async (req, res) => {
+  const a = await own(req, req.params.id)
+  const d = parse(OrderIn, req.body)
+  if (d.type !== 'market' && !d.price) throw bad('Enter a price')
+  res.status(201).json(await placeOrder(a, d))
+}))
+
+r.delete('/accounts/:id/orders/:orderId', h(async (req, res) => {
+  const a = await own(req, req.params.id)
+  const o = await Order.findOneAndUpdate({ _id: req.params.orderId, account: a._id, status: 'open' }, { $set: { status: 'cancelled' } })
+  if (!o) throw notFound('Order not found')
+  res.json({ ok: true })
+}))
+
+r.post('/accounts/:id/positions/:posId/close', h(async (req, res) => {
+  const a = await own(req, req.params.id)
+  if (!(await Position.exists({ _id: req.params.posId, account: a._id }))) throw notFound('Position not found')
+  res.json(await closePosition(req.params.posId, 'Closed'))
+}))
+
+r.post('/accounts/:id/close-all', h(async (req, res) => {
+  const a = await own(req, req.params.id)
+  await closeAll(a, 'Closed all')
+  res.json({ ok: true })
+}))
+
+r.patch('/accounts/:id/positions/:posId', h(async (req, res) => {
+  const a = await own(req, req.params.id)
+  const d = parse(z.object({ tp: z.number().positive().nullable().optional(), sl: z.number().positive().nullable().optional() }), req.body)
+  const p = await Position.findOneAndUpdate({ _id: req.params.posId, account: a._id }, { $set: d }, { new: true })
+  if (!p) throw notFound('Position not found')
+  res.json({ position: p })
+}))
+
+/* ---------- payouts ---------- */
+r.get('/payouts', h(async (req, res) => {
+  res.json({ payouts: await Payout.find({ user: req.user._id }).sort({ createdAt: -1 }).lean() })
+}))
+
+r.post('/payouts', h(async (req, res) => {
+  const d = parse(z.object({ account: z.string(), amount: z.number().int().min(20000), methodId: z.string() }), req.body)
+  const a = await own(req, d.account)
+  if (a.phase !== 'funded' || a.status !== 'active') throw bad('Payouts are for active funded accounts')
+  if (req.user.kyc?.status !== 'approved') throw bad('Complete KYC before your first payout')
+  const since = a.lastPayoutAt || a.fundedAt
+  const days = a.model === 'instant' ? 7 : 14
+  if (since && Date.now() - since.getTime() < days * 864e5) throw bad(`Next payout window opens ${new Date(since.getTime() + days * 864e5).toDateString()}`)
+  if (a.market === 'crypto' && (await Position.exists({ account: a._id }))) throw bad('Close open positions before requesting a payout')
+  if (await Payout.exists({ account: a._id, status: { $in: ['review', 'approved'] } })) throw bad('You already have a payout in progress')
+  const gross = a.balance - a.size
+  const share = Math.floor(gross * a.rules.split)
+  if (d.amount > share) throw bad(`You can withdraw up to ₦${share.toLocaleString('en-NG')}`)
+  if (a.rules.consistency && gross > 0 && a.bestDayProfit / gross > a.rules.consistency) throw bad('Consistency rule: your best day is above 20% of total profit')
+  const method = req.user.payoutMethods.id(d.methodId)
+  if (!method) throw bad('Choose a payout method')
+  const p = await Payout.create({ user: req.user._id, account: a._id, reference: payoutRef(), amount: d.amount, gross: Math.round(d.amount / a.rules.split), method: method.toObject(), timeline: [{ status: 'review', at: new Date() }] })
+  await notify(req.user._id, 'payout', 'Payout request received', `Your ₦${d.amount.toLocaleString('en-NG')} request on ${a.code} is in review. Typical review is under 24 hours.`)
+  res.status(201).json({ payout: p })
+}))
+
+/* ---------- certificates, notifications, affiliate ---------- */
+r.get('/certificates', h(async (req, res) => res.json({ certificates: await Certificate.find({ user: req.user._id }).sort({ createdAt: -1 }).lean() })))
+
+r.get('/notifications', h(async (req, res) => res.json({ notifications: await Notification.find({ user: req.user._id }).sort({ createdAt: -1 }).limit(100).lean() })))
+r.post('/notifications/read', h(async (req, res) => {
+  await Notification.updateMany({ user: req.user._id, ...(req.body?.id ? { _id: req.body.id } : {}) }, { $set: { read: true } })
+  res.json({ ok: true })
+}))
+
+r.get('/affiliate', h(async (req, res) => {
+  const referred = await User.find({ referredBy: req.user._id }).select('_id email createdAt').lean()
+  const sales = await Purchase.find({ affiliate: req.user._id, status: 'paid' }).sort({ paidAt: -1 }).lean()
+  const mask = (e) => e.replace(/^(..).*(@.*)$/, '$1***$2')
+  res.json({
+    code: req.user.referralCode,
+    link: `${config.clientOrigin}/signup?ref=${req.user.referralCode}`,
+    signups: referred.length,
+    sales: sales.map((s) => ({ plan: `${s.model} ₦${s.size.toLocaleString('en-NG')}`, commission: s.commission, date: s.paidAt, user: mask(referred.find((u) => String(u._id) === String(s.user))?.email || 'user@hidden') })),
+    earned: sales.reduce((t, s) => t + s.commission, 0),
+  })
+}))
+
+export default r

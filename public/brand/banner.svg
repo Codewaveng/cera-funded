@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="500" viewBox="0 0 1500 500" >
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="1500" y2="500" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#032B19"/><stop offset="1" stop-color="#077842"/></linearGradient>
+  <pattern id="dots" width="28" height="28" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.4" fill="#fff" fill-opacity=".09"/></pattern></defs>
+  <rect width="1500" height="500" fill="url(#bg)"/><rect width="1500" height="500" fill="url(#dots)"/>
+  <circle cx="1240" cy="250" r="190" fill="none" stroke="#fff" stroke-opacity=".08" stroke-width="2"/>
+  <circle cx="1240" cy="250" r="130" fill="none" stroke="#fff" stroke-opacity=".12" stroke-width="2"/>
+  <g transform="translate(1160 170) scale(2.5)">
+  <path d="M42.6 21.4 A15 15 0 1 0 42.6 42.6" fill="none" stroke="#FFFFFF" stroke-width="7" stroke-linecap="round"/>
+  <circle cx="46.5" cy="32" r="4.2" fill="#C8F542"/></g>
+  <text x="420" y="240" font-family="Geist, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="64" font-weight="700" letter-spacing="-2.4" fill="#fff">Get funded in naira.</text>
+  <text x="420" y="310" font-family="Geist, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="30" fill="#6BE3A2">Forex + crypto · up to ₦10M · up to 90% split</text></svg>

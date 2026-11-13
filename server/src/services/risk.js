@@ -1,0 +1,98 @@
+// Rule engine shared by crypto and forex accounts.
+import { TradingAccount, Snapshot, Certificate, Notification, User } from '../models/index.js'
+import { certCode, displayName, watDayKey } from '../lib/http.js'
+import { rulesFor } from './plans.js'
+
+const lastSnap = new Map()
+
+export function floors(a) {
+  const r = a.rules
+  const daily = a.dayStartBalance - a.size * r.daily
+  const max = r.maxLossType === 'trailing' ? Math.min(a.highWater - a.size * r.maxLoss, a.size) : a.size * (1 - r.maxLoss)
+  return { daily, max, target: r.target ? a.size * (1 + r.target) : null }
+}
+
+const PREF = { risk: 'risk', phase: 'phase', payout: 'payout' }
+export async function notify(user, type, title, body) {
+  if (PREF[type]) {
+    const u = await User.findById(user).select('settings').lean()
+    if (u?.settings?.alerts?.[PREF[type]] === false) return null
+  }
+  return Notification.create({ user, type, title, body })
+}
+
+/**
+ * Evaluate an account after its equity/balance changed.
+ * opts.closeAll: async fn that flattens the account (crypto) when breached.
+ * opts.hasOpen: whether the account still has open positions (targets only pass when flat).
+ */
+export async function evaluate(acctId, { equity, balance, hasOpen = false, closeAll } = {}) {
+  const a = await TradingAccount.findById(acctId)
+  if (!a || a.status !== 'active') return { status: a?.status }
+  const now = new Date()
+  const today = watDayKey(now)
+  if (balance != null) a.balance = balance
+  if (equity != null) a.equity = equity
+
+  // day rollover at 00:00 WAT
+  if (a.dayKey !== today) {
+    if (a.dayKey) a.bestDayProfit = Math.max(a.bestDayProfit || 0, a.balance - a.dayStartBalance)
+    a.dayKey = today
+    a.dayStartBalance = a.balance
+  }
+  a.highWater = Math.max(a.highWater, a.balance)
+
+  const f = floors(a)
+  let event = null
+  if (a.equity <= f.daily || a.equity <= f.max) {
+    const reason = a.equity <= f.daily ? 'Daily loss limit' : 'Max loss limit'
+    a.status = 'breached'
+    a.breachedAt = now
+    a.breachReason = reason
+    a.history.push({ at: now, event: 'breached', note: reason })
+    event = 'breached'
+    await a.save()
+    if (closeAll) await closeAll(a)
+    await notify(a.user, 'risk', `${a.code} breached`, `${reason} was hit at equity ₦${Math.round(a.equity).toLocaleString('en-NG')}. You can reset this account at 15% off.`)
+    return { status: 'breached', event }
+  }
+
+  // warn at 70% of daily room used (once per day)
+  const used = (a.dayStartBalance - a.equity) / (a.size * a.rules.daily)
+  if (used >= 0.7 && !a.history.some((h) => h.event === 'daily-warning' && watDayKey(h.at) === today)) {
+    a.history.push({ at: now, event: 'daily-warning' })
+    await notify(a.user, 'risk', `Daily loss at ${Math.round(used * 100)}%`, `${a.code} has used ${Math.round(used * 100)}% of its daily loss room. It resets at 00:00 WAT.`)
+  }
+
+  const enoughDays = (a.tradingDays?.length || 0) >= (a.rules.minDays || 0)
+  if (f.target && !hasOpen && a.balance >= f.target && enoughDays) {
+    event = await advancePhase(a, now)
+  }
+
+  await a.save()
+  const k = String(a._id)
+  if (!lastSnap.has(k) || now - lastSnap.get(k) > 60_000) {
+    lastSnap.set(k, now)
+    await Snapshot.create({ account: a._id, at: now, balance: a.balance, equity: a.equity })
+  }
+  return { status: a.status, event }
+}
+
+async function advancePhase(a, now) {
+  const user = await User.findById(a.user)
+  const from = a.phase
+  const next = a.model === 'two-step' && from === 'phase1' ? 'phase2' : 'funded'
+  a.phase = next
+  a.rules = rulesFor(a.market, a.model, next)
+  a.balance = a.equity = a.highWater = a.dayStartBalance = a.size
+  a.tradingDays = []
+  a.bestDayProfit = 0
+  a.history.push({ at: now, event: `passed ${from}`, note: `moved to ${next}` })
+  if (next === 'funded') a.fundedAt = now
+  // Forex: a new phase needs fresh MT5 credentials
+  if (a.market === 'forex') { a.status = 'awaiting_link'; a.mt5 = { fxRate: a.mt5?.fxRate } }
+  const kind = next === 'funded' ? 'funded' : 'phase'
+  await Certificate.create({ code: certCode(), user: a.user, account: a._id, kind, title: next === 'funded' ? 'Funded Trader' : 'Phase 1 Passed', amount: a.size, displayName: displayName(user), meta: { model: a.model, market: a.market } })
+  await notify(a.user, 'phase', next === 'funded' ? `${a.code} is funded` : `${a.code} passed Phase 1`, next === 'funded' ? 'Congratulations, you are a Cera Funded trader. Your split and payout window are now live.' : 'Phase 2 starts now with a 5% target.')
+  return next === 'funded' ? 'funded' : 'phase2'
+}

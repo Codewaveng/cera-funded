@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" >
+  <defs>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#E7ECE9" stroke-width="1"/></pattern>
+    <radialGradient id="halo" cx="0.85" cy="0.2" r="0.7"><stop offset="0" stop-color="#2FD07D" stop-opacity=".28"/><stop offset="1" stop-color="#2FD07D" stop-opacity="0"/></radialGradient>
+    <linearGradient id="area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0FB863" stop-opacity=".28"/><stop offset="1" stop-color="#0FB863" stop-opacity="0"/></linearGradient>
+    <linearGradient id="fade" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="#fff" stop-opacity=".6"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+  </defs>
+  <rect width="1200" height="630" fill="#fff"/>
+  <rect width="1200" height="630" fill="url(#grid)"/>
+  <rect width="1200" height="630" fill="url(#halo)"/>
+  <rect width="760" height="630" fill="url(#fade)"/>
+  <path d="M700.0 415.8 L715.5 392.1 L731.0 385.3 L746.5 389.9 L762.0 382.9 L777.5 374.4 L793.0 381.4 L808.5 384.6 L824.0 367.7 L839.5 351.9 L855.0 348.3 L870.5 336.1 L886.0 313.9 L901.5 307.7 L917.0 314.9 L932.5 310.6 L948.0 301.2 L963.5 305.7 L979.0 308.0 L994.5 289.8 L1010.0 271.0 L1025.5 266.6 L1041.0 257.0 L1056.5 237.0 L1072.0 231.4 L1087.5 240.6 L1103.0 238.4 L1118.5 227.6 L1134.0 228.9 L1149.5 229.9 L1165.0 210.9 L1165 520 L700 520 Z" fill="url(#area)"/>
+  <path d="M700.0 415.8 L715.5 392.1 L731.0 385.3 L746.5 389.9 L762.0 382.9 L777.5 374.4 L793.0 381.4 L808.5 384.6 L824.0 367.7 L839.5 351.9 L855.0 348.3 L870.5 336.1 L886.0 313.9 L901.5 307.7 L917.0 314.9 L932.5 310.6 L948.0 301.2 L963.5 305.7 L979.0 308.0 L994.5 289.8 L1010.0 271.0 L1025.5 266.6 L1041.0 257.0 L1056.5 237.0 L1072.0 231.4 L1087.5 240.6 L1103.0 238.4 L1118.5 227.6 L1134.0 228.9 L1149.5 229.9 L1165.0 210.9" fill="none" stroke="#0FB863" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+  <circle cx="1165" cy="210.9203139167891" r="10" fill="#C8F542" stroke="#077842" stroke-width="4"/>
+  <g transform="translate(80 80) scale(1.25)">
+  <defs>
+    <linearGradient id="og" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2FD07D"/><stop offset="1" stop-color="#077842"/>
+    </linearGradient>
+    <linearGradient id="ogs" x1="32" y1="0" x2="32" y2="34" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#og)"/>
+  <rect width="64" height="34" rx="16" fill="url(#ogs)"/>
+  
+  <path d="M42.6 21.4 A15 15 0 1 0 42.6 42.6" fill="none" stroke="#FFFFFF" stroke-width="7" stroke-linecap="round"/>
+  <circle cx="46.5" cy="32" r="4.2" fill="#C8F542"/></g>
+  <text x="178" y="128" font-family="Geist, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="40" font-weight="700" letter-spacing="-1.4" fill="#0A1510">cera <tspan font-weight="400" fill="#079650">funded</tspan></text>
+  <text x="80" y="300" font-family="Geist, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="72" font-weight="700" letter-spacing="-3" fill="#0A1510">Trade forex &amp; crypto.</text>
+  <text x="80" y="384" font-family="Geist, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="72" font-weight="700" letter-spacing="-3" fill="#079650">Get funded in naira.</text>
+  <text x="80" y="450" font-family="Geist, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="28" fill="#4A5650">Naira accounts from ₦200K to ₦10M · up to 90% split.</text>
+  <g font-family="Geist, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="22" font-weight="600">
+    <rect x="80" y="500" width="150" height="48" rx="24" fill="#0A1510"/><text x="155" y="531" text-anchor="middle" fill="#fff">1 Step</text>
+    <rect x="244" y="500" width="150" height="48" rx="24" fill="#fff" stroke="#E7ECE9" stroke-width="2"/><text x="319" y="531" text-anchor="middle" fill="#0A1510">2 Step</text>
+    <rect x="408" y="500" width="150" height="48" rx="24" fill="#fff" stroke="#E7ECE9" stroke-width="2"/><text x="483" y="531" text-anchor="middle" fill="#0A1510">Instant</text>
+  </g>
+  <g transform="translate(900 470)">
+    <rect width="220" height="86" rx="18" fill="#fff" stroke="#E7ECE9" stroke-width="2"/>
+    <text x="22" y="34" font-family="Geist, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="17" fill="#4A5650">Payout approved</text>
+    <text x="22" y="66" font-family="Geist, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="28" font-weight="700" fill="#0A1510">+₦842,600</text>
+  </g></svg>

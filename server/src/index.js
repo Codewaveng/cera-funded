@@ -1,0 +1,72 @@
+import express from 'express'
+import helmet from 'helmet'
+import cors from 'cors'
+import cookieParser from 'cookie-parser'
+import { createServer } from 'node:http'
+import { WebSocketServer } from 'ws'
+import { config } from './config.js'
+import { connectDb, closeDb } from './db.js'
+import { HttpError } from './lib/http.js'
+import publicRoutes from './routes/public.js'
+import authRoutes from './routes/auth.js'
+import traderRoutes from './routes/trader.js'
+import adminRoutes from './routes/admin.js'
+import { publicExtra, traderExtra } from './routes/extra.js'
+import { startFeed, feed, mids, source } from './services/hyperliquid.js'
+import { startCryptoEngine } from './services/crypto.js'
+import { startForexSync } from './services/forex.js'
+
+const app = express()
+app.set('trust proxy', 1)
+app.use(helmet())
+app.use(cors({ origin: config.clientOrigin, credentials: true }))
+app.use(cookieParser())
+app.use('/api', publicRoutes) // before json(): the Paystack webhook needs the raw body
+app.use(express.json({ limit: '200kb' }))
+app.use('/api', publicExtra)
+app.use('/api/auth', authRoutes)
+app.use('/api/admin', adminRoutes)
+app.use('/api', traderExtra)
+app.use('/api', traderRoutes)
+app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }))
+
+// eslint-disable-next-line no-unused-vars
+app.use((err, req, res, next) => {
+  const status = err instanceof HttpError ? err.status : err.name === 'CastError' ? 400 : 500
+  if (status >= 500) console.error(err)
+  res.status(status).json({ error: status >= 500 && config.isProd ? 'Something went wrong' : err.message, details: err.details })
+})
+
+const server = createServer(app)
+
+// Live prices to the browser: { type: 'mids', source, mids: { BTC: 91234.5, ... } } every second
+const wss = new WebSocketServer({ server, path: '/ws' })
+let lastPush = 0
+feed.on('mids', () => {
+  const now = Date.now()
+  if (now - lastPush < 1000 || !wss.clients.size) return
+  lastPush = now
+  const msg = JSON.stringify({ type: 'mids', source, mids: Object.fromEntries(mids) })
+  for (const c of wss.clients) if (c.readyState === 1) c.send(msg)
+})
+
+async function main() {
+  await connectDb()
+  await startFeed()
+  startCryptoEngine()
+  startForexSync()
+  server.listen(config.port, () => console.log(`[api] listening on http://localhost:${config.port}`))
+}
+
+// A dropped database or network connection must never take the whole API down.
+process.on('unhandledRejection', (e) => console.error('[api] unhandled rejection:', e?.message || e))
+process.on('uncaughtException', (e) => {
+  console.error('[api] uncaught exception:', e?.message || e)
+  if (!/ECONNRESET|timed out|Mongo|Pool|socket/i.test(String(e?.message || e?.name || ''))) process.exit(1)
+})
+
+const shutdown = async () => { server.close(); await closeDb(); process.exit(0) }
+process.on('SIGINT', shutdown)
+process.on('SIGTERM', shutdown)
+
+main().catch((e) => { console.error(e); process.exit(1) })
