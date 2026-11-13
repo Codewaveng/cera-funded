@@ -1,6 +1,11 @@
 import 'dotenv/config'
 
-const env = process.env.NODE_ENV || 'development'
+// Render sets RENDER=true and RENDER_EXTERNAL_URL on every service, so a deploy there is production
+// and knows its public URL even if NODE_ENV or CLIENT_ORIGIN were copied over from a local .env.
+const onRender = Boolean(process.env.RENDER)
+const env = process.env.NODE_ENV || (onRender ? 'production' : 'development')
+const isLocal = (u) => !u || /localhost|127\.0\.0\.1/.test(u)
+const publicUrl = (!isLocal(process.env.CLIENT_ORIGIN) && process.env.CLIENT_ORIGIN) || process.env.RENDER_EXTERNAL_URL || process.env.CLIENT_ORIGIN || 'http://localhost:5180'
 const isProd = env === 'production'
 
 function required(name, devFallback) {
@@ -14,10 +19,10 @@ export const config = {
   env,
   isProd,
   port: Number(process.env.PORT) || 8080,
-  // Render sets RENDER_EXTERNAL_URL automatically, e.g. https://cera-funded.onrender.com
-  clientOrigin: process.env.CLIENT_ORIGIN || process.env.RENDER_EXTERNAL_URL || 'http://localhost:5180',
+  clientOrigin: publicUrl,
   // Only one instance should hand out MT5 demos and sync them: the one that can reach the MT5 bridge.
-  forexWorker: process.env.FOREX_WORKER !== 'false',
+  // Off on Render by default (the bridge runs on the Windows PC/VPS); FOREX_WORKER=true turns it on.
+  forexWorker: process.env.FOREX_WORKER ? process.env.FOREX_WORKER === 'true' : !onRender,
   mongoUri: process.env.MONGODB_URI || '', // empty in dev = start a local mongod automatically
   jwtSecret: required('JWT_SECRET', 'dev-only-secret-change-me'),
   // Account balances are naira; crypto contracts are priced in USD.
@@ -41,7 +46,7 @@ export const config = {
   },
   paystack: {
     secret: process.env.PAYSTACK_SECRET_KEY || '',
-    callbackUrl: process.env.PAYSTACK_CALLBACK_URL || `${process.env.CLIENT_ORIGIN || process.env.RENDER_EXTERNAL_URL || 'http://localhost:5180'}/dashboard/new-challenge?paid=1`,
+    callbackUrl: (!isLocal(process.env.PAYSTACK_CALLBACK_URL) && process.env.PAYSTACK_CALLBACK_URL) || `${publicUrl}/dashboard/new-challenge?paid=1`,
   },
   admins: (process.env.ADMIN_EMAILS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean),
 }
