@@ -134,7 +134,7 @@ export function Kyc() {
           </div>
         </Panel>
         <Panel title="2. Documents">
-          <Segmented id="doc" size="sm" options={[['nin', 'National ID / NIN'], ['passport', 'Passport'], ['drivers_licence', 'Driver’s licence']]} value={docType} onChange={setDocType} />
+          <div className="-mx-1 overflow-x-auto px-1 [scrollbar-width:none]"><Segmented id="doc" size="sm" options={[['nin', 'NIN / ID'], ['passport', 'Passport'], ['drivers_licence', 'Driver’s licence']]} value={docType} onChange={setDocType} /></div>
           <div className="mt-4 grid gap-3 sm:grid-cols-3">
             <FileDrop name="front" label={docType === 'passport' ? 'Photo page' : 'Front'} hint="JPG, PNG or PDF" />
             <FileDrop name="back" label="Back" hint="Optional for passport" />
@@ -307,10 +307,10 @@ export function SettingsPage() {
       </div>
       <motion.div key={tab} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="card mt-5 p-5 sm:p-6">
         {tab === 'profile' && (
-          <form onSubmit={saveProfile} className="grid gap-4 sm:grid-cols-2">
-            <div className="flex items-center gap-4 sm:col-span-2">
-              <span className="grid h-16 w-16 place-items-center rounded-full bg-gradient-to-br from-brand-400 to-brand-700 text-xl font-black text-white">{user.firstName[0]}{user.lastName[0]}</span>
-              <div><div className="font-bold">{user.email}</div><div className="text-[13px] text-ink-4">Member since {new Date(user.createdAt).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</div></div>
+          <form onSubmit={saveProfile} className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
+            <div className="flex min-w-0 items-center gap-4 sm:col-span-2">
+              <span className="grid h-16 w-16 shrink-0 place-items-center rounded-full bg-gradient-to-br from-brand-400 to-brand-700 text-xl font-black text-white">{user.firstName[0]}{user.lastName[0]}</span>
+              <div className="min-w-0"><div className="truncate font-bold">{user.email}</div><div className="text-[13px] text-ink-4">Member since {new Date(user.createdAt).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</div></div>
             </div>
             <Field label="First name"><input name="firstName" className="input" defaultValue={user.firstName} /></Field>
             <Field label="Last name"><input name="lastName" className="input" defaultValue={user.lastName} /></Field>

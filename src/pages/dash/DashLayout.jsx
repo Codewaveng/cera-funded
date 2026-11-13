@@ -142,7 +142,7 @@ export function DashTitle({ title, sub, action }) {
 
 export function Panel({ title, action, children, className = '', pad = true }) {
   return (
-    <section className={`card ${className}`}>
+    <section className={`card min-w-0 ${className}`}>
       {title && (
         <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
           <h2 className="text-[13px] font-bold uppercase tracking-[0.1em] text-ink-3">{title}</h2>{action}

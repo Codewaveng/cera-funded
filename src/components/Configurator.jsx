@@ -43,7 +43,7 @@ export default function Configurator({ initialMarket = 'forex' }) {
   ]
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[1fr_360px]">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
       <div className="space-y-4">
         {/* market switch */}
         <div className="card-dark flex flex-col gap-3 p-2 sm:flex-row">
@@ -81,7 +81,7 @@ export default function Configurator({ initialMarket = 'forex' }) {
           </div>
         </div>
 
-        <div className="grid gap-4 md:grid-cols-[1fr_1.35fr]">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
           {/* platform */}
           <div className="card-dark p-5">
             <div className="mb-3 text-[13px] font-bold uppercase tracking-[0.12em] text-dim">Platform</div>
@@ -93,7 +93,7 @@ export default function Configurator({ initialMarket = 'forex' }) {
           {/* sizes */}
           <div className="card-dark p-5">
             <div className="mb-3 text-[13px] font-bold uppercase tracking-[0.12em] text-dim">Account size</div>
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 [&>*]:min-w-0">
               {SIZES.map((s) => {
                 const on = s === size
                 return (
@@ -110,7 +110,7 @@ export default function Configurator({ initialMarket = 'forex' }) {
 
         {/* rule stats */}
         <AnimatePresence mode="wait">
-          <motion.div key={market + model} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 }} className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+          <motion.div key={market + model} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 }} className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 [&>*]:min-w-0">
             {stats.map(([I, l, v]) => (
               <div key={l} className="card-dark flex items-center gap-3 p-4">
                 <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-500/15 text-brand-300"><I size={17} /></span>
