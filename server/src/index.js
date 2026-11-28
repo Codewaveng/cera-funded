@@ -18,6 +18,7 @@ import { publicExtra, traderExtra } from './routes/extra.js'
 import { startFeed, feed, mids, source } from './services/hyperliquid.js'
 import { startCryptoEngine } from './services/crypto.js'
 import { startForexSync } from './services/forex.js'
+import { loadSettings, startSettingsRefresh } from './services/settings.js'
 
 const app = express()
 app.set('trust proxy', 1)
@@ -77,6 +78,8 @@ feed.on('mids', () => {
 
 async function main() {
   await connectDb()
+  await loadSettings() // payment settings from Admin > Payments, then kept fresh
+  startSettingsRefresh()
   await startFeed()
   startCryptoEngine()
   if (config.forexWorker) startForexSync()

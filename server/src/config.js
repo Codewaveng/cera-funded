@@ -23,9 +23,8 @@ export const config = {
   // Only one instance should hand out MT5 demos and sync them: the one that can reach the MT5 bridge.
   // Off on Render by default (the bridge runs on the Windows PC/VPS); FOREX_WORKER=true turns it on.
   forexWorker: process.env.FOREX_WORKER ? process.env.FOREX_WORKER === 'true' : !onRender,
-  // Launch period: every challenge is free. FREE_CHECKOUT=true forces it, =false turns it off. When not set,
-  // checkout is free only until a payment provider (PayKassa or Paystack) is configured.
-  freeCheckout: process.env.FREE_CHECKOUT ? process.env.FREE_CHECKOUT === 'true' : !(process.env.PAYKASSA_SCI_ID && process.env.PAYKASSA_SCI_KEY) && !process.env.PAYSTACK_SECRET_KEY,
+  // Free checkout and PayKassa keys are normally set in Admin > Payments (services/settings.js).
+  // These environment variables are only a fallback. FREE_CHECKOUT=true/false is also read there.
   // PayKassa crypto checkout (merchant "SCI"): Merchant ID and Merchant password from paykassa.pro > Merchants.
   paykassa: {
     sciId: process.env.PAYKASSA_SCI_ID || '',

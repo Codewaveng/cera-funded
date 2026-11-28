@@ -5,6 +5,7 @@
 //   the answer PayKassa itself gives (order_id, amount, currency, system, partial, transaction ...).
 // Stablecoins only, so the dollar price is exact: naira price / USD_NGN_RATE, no volatile coin pricing.
 import { config } from '../config.js'
+import { paykassaCreds } from './settings.js'
 
 const URL_SCI = 'https://paykassa.app/sci/0.4/index.php'
 
@@ -18,13 +19,14 @@ export const PAYKASSA_COINS = {
   usdc_erc20: { label: 'USDC · Ethereum (ERC20)', system: 32, currency: 'USDC' },
 }
 
-export const paykassaLive = () => Boolean(config.paykassa.sciId && config.paykassa.sciKey)
+export const paykassaLive = () => { const c = paykassaCreds(); return Boolean(c.sciId && c.sciKey) }
 export const usdFor = (naira) => Math.ceil((naira / config.usdNgn) * 100) / 100 // round up to the cent
 
 async function sci(func, params) {
-  const body = new URLSearchParams({ func, sci_id: config.paykassa.sciId, sci_key: config.paykassa.sciKey, test: config.paykassa.test ? '1' : '0', domain: '', ...params })
+  const c = paykassaCreds() // set in Admin > Payments (or env as a fallback)
+  const body = new URLSearchParams({ func, sci_id: c.sciId, sci_key: c.sciKey, test: c.test ? '1' : '0', domain: '', ...params })
   let r
-  try { r = await fetch(config.paykassa.url || URL_SCI, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body }) } catch (e) { throw new Error(`Could not reach PayKassa: ${e.message}`) }
+  try { r = await fetch(c.url || URL_SCI, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body }) } catch (e) { throw new Error(`Could not reach PayKassa: ${e.message}`) }
   const d = await r.json().catch(() => null)
   if (!d || typeof d.error === 'undefined') throw new Error(`PayKassa sent an unexpected reply (HTTP ${r.status})`)
   if (d.error) throw new Error(`PayKassa: ${d.message || 'request refused'}`)

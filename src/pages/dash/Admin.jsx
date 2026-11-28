@@ -4,7 +4,7 @@ import { RefreshCw } from 'lucide-react'
 import { DashTitle, Panel } from './DashLayout'
 import { Segmented } from '../../components/PlanPicker'
 import { useAuth } from '../../lib/auth'
-import { get, post } from '../../lib/api'
+import { get, post, put } from '../../lib/api'
 import { fmtSize, fmtMoney } from '../../data/plans'
 
 // Admin console: business overview, Exness demo pool, trader accounts, payouts and KYC.
@@ -151,7 +151,67 @@ function Users() {
   return <Panel title={`Users (${list.length})`} pad={false}><Table head={['Name', 'Role', 'Joined', 'KYC', '']} rows={rows} empty={u.loading ? 'Loading…' : 'No users.'} /></Panel>
 }
 
-const TABS = { overview: ['Overview', Overview], pool: ['MT5 pool', Pool], accounts: ['Accounts', Accounts], payouts: ['Payouts', Payouts], users: ['Users & KYC', Users] }
+function Payments() {
+  const s = useLoad('/admin/settings/payments')
+  const [form, setForm] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState(null)
+  useEffect(() => { if (s.data && !form) setForm({ sciId: s.data.paykassa.sciId, sciKey: '', test: s.data.paykassa.test }) }, [s.data]) // eslint-disable-line react-hooks/exhaustive-deps
+  const save = async (body, ok) => {
+    setBusy(true); setMsg(null)
+    try { const v = await put('/admin/settings/payments', body); s.reload(); setForm({ sciId: v.paykassa.sciId, sciKey: '', test: v.paykassa.test }); setMsg({ ok: true, t: ok }) }
+    catch (e) { setMsg({ ok: false, t: e.message }) } finally { setBusy(false) }
+  }
+  const d = s.data
+  if (!d || !form) return <Panel>{s.err ? <span className="text-red-700">{s.err}</span> : 'Loading…'}</Panel>
+  const live = d.paykassa.sciId && d.paykassa.hasKey
+  const Copy = ({ label, value }) => (
+    <div className="flex items-center gap-2 rounded-xl bg-mist px-3 py-2"><div className="min-w-0 flex-1"><div className="text-[11.5px] text-ink-4">{label}</div><div className="truncate font-mono text-[12.5px]">{value}</div></div>
+      <button type="button" onClick={() => navigator.clipboard?.writeText(value).then(() => setMsg({ ok: true, t: `${label} copied` }))} className="btn btn-sm btn-ghost">Copy</button></div>
+  )
+  return (
+    <div className="space-y-6">
+      {msg && <div className={`rounded-lg px-3 py-2 text-[13.5px] ${msg.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-700'}`}>{msg.t}</div>}
+      <Panel title="Free checkout">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <div className="text-[17px] font-bold">{d.freeCheckout ? 'ON: every challenge is free' : 'OFF: buyers pay'}</div>
+            <p className="mt-1 text-[13.5px] text-ink-3">{d.freeCheckout ? 'Nobody is charged; challenges are created straight away.' : live ? 'Buyers pay in crypto through PayKassa.' : 'No payment method is set up yet, so nobody can buy. Add PayKassa below or switch free checkout on.'}</p>
+          </div>
+          <button disabled={busy} onClick={() => { if (d.freeCheckout || confirm('Switch free checkout ON? Everyone gets challenges without paying until you switch it off.')) save({ freeCheckout: !d.freeCheckout }, `Free checkout switched ${d.freeCheckout ? 'off' : 'on'}`) }}
+            className={`relative h-9 w-16 shrink-0 rounded-full transition ${d.freeCheckout ? 'bg-brand-500' : 'bg-line'}`} aria-label="Toggle free checkout" role="switch" aria-checked={d.freeCheckout}>
+            <span className={`absolute top-1 h-7 w-7 rounded-full bg-white shadow transition-all ${d.freeCheckout ? 'left-8' : 'left-1'}`} />
+          </button>
+        </div>
+      </Panel>
+      <Panel title="PayKassa (crypto payments)" action={<Pill tone={live ? (d.paykassa.test ? 'amber' : 'green') : 'gray'}>{live ? (d.paykassa.test ? 'Test mode' : 'Connected') : 'Not set up'}</Pill>}>
+        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); save({ sciId: form.sciId, sciKey: form.sciKey || undefined, test: form.test }, 'PayKassa settings saved') }}>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="block text-[13px] font-medium">Merchant ID<input className="input mt-1" value={form.sciId} onChange={(e) => setForm({ ...form, sciId: e.target.value })} placeholder="e.g. 12345" autoComplete="off" /></label>
+            <label className="block text-[13px] font-medium">Merchant password<input className="input mt-1" type="password" value={form.sciKey} onChange={(e) => setForm({ ...form, sciKey: e.target.value })} placeholder={d.paykassa.hasKey ? 'Saved. Leave blank to keep it' : 'From PayKassa > Merchants'} autoComplete="new-password" /></label>
+          </div>
+          {d.paykassa.keyUnreadable && <div className="rounded-lg bg-red-50 px-3 py-2 text-[13px] text-red-700">The saved password can't be read on this server (different SECRETS_KEY). Enter it again.</div>}
+          <label className="flex items-center gap-2 text-[13.5px]"><input type="checkbox" checked={form.test} onChange={(e) => setForm({ ...form, test: e.target.checked })} className="accent-brand-500" />Test mode (PayKassa test payments, no real money)</label>
+          <div className="flex flex-wrap gap-2">
+            <button disabled={busy} className="btn btn-md btn-primary">{busy ? 'Saving…' : 'Save'}</button>
+            {d.paykassa.hasKey && <button type="button" disabled={busy} onClick={() => confirm('Remove the saved PayKassa password? Crypto payments stop until you add it again.') && save({ clearKey: true, sciId: '' }, 'PayKassa disconnected')} className="btn btn-md btn-ghost text-red-600">Disconnect</button>}
+          </div>
+          <p className="text-[12.5px] text-ink-4">The password is stored encrypted and is never shown again. {d.paykassa.source === 'environment' && 'Currently using the PAYKASSA_* values from Render; saving here overrides them.'}{d.updatedBy && ` Last changed by ${d.updatedBy}, ${when(d.updatedAt)}.`}</p>
+        </form>
+      </Panel>
+      <Panel title="Paste these into PayKassa merchant settings">
+        <div className="space-y-2">
+          <Copy label="Invoice Payment Notification URL (sci_confirm_order)" value={d.urls.process} />
+          <Copy label="Success URL" value={d.urls.success} />
+          <Copy label="Fail URL" value={d.urls.fail} />
+        </div>
+        <p className="mt-3 text-[12.5px] text-ink-4">Leave PayKassa's "Transaction Notification URL" empty.</p>
+      </Panel>
+    </div>
+  )
+}
+
+const TABS = { overview: ['Overview', Overview], payments: ['Payments', Payments], pool: ['MT5 pool', Pool], accounts: ['Accounts', Accounts], payouts: ['Payouts', Payouts], users: ['Users & KYC', Users] }
 
 export default function Admin() {
   const { user } = useAuth()

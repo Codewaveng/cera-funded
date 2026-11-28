@@ -6,6 +6,7 @@ import { MARKET_PLANS, MARKET_INFO, SIZES, quote } from '../services/plans.js'
 import { TRADABLE, market, candles, l2Book, source } from '../services/hyperliquid.js'
 import { paystackSignatureOk, paystackLive, fulfil } from '../services/provisioning.js'
 import { paykassaLive, paykassaConfirm, PAYKASSA_COINS } from '../services/paykassa.js'
+import { freeCheckout } from '../services/settings.js'
 import { forexAvailability } from '../services/forex.js'
 import { config } from '../config.js'
 
@@ -16,7 +17,7 @@ r.get('/health', (req, res) => res.json({ ok: true, prices: source }))
 r.get('/plans', (req, res) => res.json({ sizes: SIZES, markets: MARKET_INFO, plans: MARKET_PLANS }))
 // Forex sizes that can be bought right now (each needs a free Exness demo), and whether checkout is free.
 r.get('/plans/availability', h(async (req, res) => res.json({
-  forex: await forexAvailability(SIZES), freeCheckout: config.freeCheckout, usdNgn: config.usdNgn,
+  forex: await forexAvailability(SIZES), freeCheckout: freeCheckout(), usdNgn: config.usdNgn,
   payment: paykassaLive() ? 'paykassa' : paystackLive() ? 'paystack' : 'none',
   coins: paykassaLive() ? Object.entries(PAYKASSA_COINS).map(([key, c]) => ({ key, label: c.label, note: c.note || '' })) : [],
 })))

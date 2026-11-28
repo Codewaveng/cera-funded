@@ -5,6 +5,7 @@ import { h, parse, bad, notFound, auth, adminOnly, certCode, displayName } from 
 import { linkMt5, syncAccount, addSlots, recycleSlot, poolSummary, provider, bridge } from '../services/forex.js'
 import { Mt5Slot } from '../models/index.js'
 import { notify } from '../services/risk.js'
+import { paymentSettingsView, savePaymentSettings } from '../services/settings.js'
 
 const r = Router()
 r.use(auth, adminOnly)
@@ -81,6 +82,18 @@ r.post('/payouts/:ref/:action', h(async (req, res) => {
   } else throw bad(`Cannot ${action} a payout that is ${p.status}`)
   await p.save()
   res.json({ payout: p })
+}))
+
+/* ---------- Payments: free-checkout switch and PayKassa keys ---------- */
+r.get('/settings/payments', h(async (req, res) => res.json(paymentSettingsView())))
+r.put('/settings/payments', h(async (req, res) => {
+  const d = parse(z.object({
+    freeCheckout: z.boolean().nullable().optional(), sciId: z.string().max(100).optional(), sciKey: z.string().max(300).optional(),
+    test: z.boolean().optional(), clearKey: z.boolean().optional(),
+  }), req.body)
+  const view = await savePaymentSettings(d, req.user.email)
+  console.log(`[settings] payments updated by ${req.user.email}: free=${view.freeCheckout}, paykassa=${view.paykassa.sciId ? 'set' : 'off'}${view.paykassa.test ? ' (test)' : ''}`)
+  res.json(view)
 }))
 
 /* ---------- MT5 pool: Exness demos we open and hand out ---------- */
