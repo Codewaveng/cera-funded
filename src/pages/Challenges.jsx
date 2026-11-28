@@ -14,16 +14,16 @@ import { MARKET_PLANS, SIZES, fmtSize, fmtMoney } from '../data/plans'
 const ORDER = ['two-step', 'one-step', 'instant']
 const COMPARE = [
   ['Evaluation phases', '2', '1', 'None'],
-  ['Profit target', '8% then 5%', '10%', 'None'],
-  ['Daily loss', '5%', '4%', '3%'],
-  ['Max loss', '10% static', '6% trailing', '6% trailing'],
-  ['Profit split', '80 to 90%', '80 to 90%', '70 to 80%'],
-  ['First payout', 'Day 14', 'Day 14', 'Day 7'],
-  ['News trading', true, true, false],
+  ['Profit target', '10% then 8%', '10%', 'None'],
+  ['Drawdown', '20% trailing', '20% trailing', '20% trailing'],
+  ['Daily loss limit', false, false, false],
+  ['Minimum trading days', false, false, false],
+  ['Time limit', false, false, false],
+  ['Profit split', '80 to 90%', '80 to 90%', '80 to 90%'],
+  ['First payout', 'Day 14 + 10%', 'Day 14 + 10%', 'Day 14 + 10%'],
+  ['News trading', true, true, true],
+  ['Scalping & EAs', true, true, true],
   ['Weekend holding', true, true, true],
-  ['EAs allowed', true, true, true],
-  ['Fee refund', true, true, false],
-  ['Scaling plan', true, true, true],
 ]
 
 const Cell = ({ v }) => (v === true ? <Check size={18} className="mx-auto text-brand-500" /> : v === false ? <Minus size={18} className="mx-auto text-ink-4" /> : <span>{v}</span>)
@@ -34,7 +34,7 @@ export default function Challenges() {
   const PLAN_ORDER = ORDER
   return (
     <>
-      <PageHero eyebrow="Challenges & pricing" title="One fee. Clear rules. Up to ₦10M." sub="Forex on MetaTrader 5, crypto perps on Hyperliquid. Naira accounts from ₦200K to ₦10M, unlimited time, payouts to your Nigerian bank in under 24 hours." />
+      <PageHero eyebrow="Challenges & pricing" title="One fee. Clear rules. Up to ₦10M." sub="Forex on MetaTrader 5, crypto perps on Hyperliquid. Naira accounts from ₦50K to ₦10M. One rule: a 20% trailing drawdown. No daily limit, no time limit." />
       <section className="bg-night py-12 sm:py-16"><div className="wrap"><Reveal><Configurator /></Reveal></div></section>
 
       <section className="bg-mist/60 py-20 sm:py-28">
@@ -78,7 +78,7 @@ export default function Challenges() {
               <tr className="bg-mist/70 text-[14px]">
                 <th className="px-5 py-4 text-left font-medium text-ink-3">Feature</th>
                 {ORDER.map((k, i) => (
-                  <th key={k} className={`px-5 py-4 text-center font-semibold ${i === 0 ? 'bg-brand-50 text-brand-700' : ''}`}>{MARKET_PLANS.forex[k].name}{i === 0 && <span className="ml-2 chip bg-brand-500 py-0.5 text-[10.5px] text-white">Popular</span>}</th>
+                  <th key={k} className={`px-5 py-4 text-center font-semibold ${i === 0 ? 'bg-brand-50 text-brand-700' : ''}`}>{MARKET_PLANS.forex[k].name}{i === 0 && <span className="ml-2 chip bg-brand-500 py-0.5 text-[10.5px] text-white">Lowest fee</span>}</th>
                 ))}
               </tr>
             </thead>
@@ -97,18 +97,18 @@ export default function Challenges() {
       <section className="bg-night py-20 text-white sm:py-28">
         <div className="wrap grid items-center gap-12 lg:grid-cols-2">
           <div>
-            <span className="eyebrow text-lime">Scaling plan</span>
-            <h2 className="h-section mt-4">Grow to ₦50M without a new challenge.</h2>
-            <p className="mt-4 text-[17px] leading-relaxed text-white/65">Make 10% across three payout cycles with at least two paid out, and we add 25% to your balance and lift your split to 90%. Repeat until you reach ₦50M.</p>
-            <Link to="/rules#scaling" className="btn btn-md btn-lime mt-8">Scaling rules <ArrowRight size={16} /></Link>
+            <span className="eyebrow text-lime">Profit split</span>
+            <h2 className="h-section mt-4">Keep 80%. Then keep 90%.</h2>
+            <p className="mt-4 text-[17px] leading-relaxed text-white/65">Your first payout opens 14 days after funding once you are 10% up. After that, withdraw on demand every 7 days. Three successful payouts lift your split to 90%. Hold up to ₦10M across your accounts.</p>
+            <Link to="/rules" className="btn btn-md btn-lime mt-8">Read the rules <ArrowRight size={16} /></Link>
           </div>
           <Stagger className="flex items-end gap-3 sm:gap-4">
-            {[['10M', '80%'], ['12.5M', '85%'], ['15.6M', '90%'], ['19.5M', '90%'], ['24.4M', '90%']].map(([v, s], i) => (
+            {[['Payout 1', '80%'], ['Payout 2', '80%'], ['Payout 3', '80%'], ['Payout 4', '90%'], ['Payout 5+', '90%']].map(([v, s], i) => (
               <motion.div key={v} variants={item} className="flex flex-1 flex-col items-center gap-2">
                 <span className="num text-[13px] text-white/60">{s}</span>
                 <motion.div initial={{ height: 0 }} whileInView={{ height: 40 + i * 42 }} viewport={{ once: true }} transition={{ duration: 0.9, delay: i * 0.1, ease: [0.22, 1, 0.36, 1] }}
                   className={`w-full rounded-xl ${i === 4 ? 'bg-lime' : 'bg-brand-500'}`} style={{ opacity: 0.55 + i * 0.1 }} />
-                <span className="num text-[12px] font-semibold sm:text-[13px]">₦{v}</span>
+                <span className="num text-[12px] font-semibold sm:text-[13px]">{v}</span>
               </motion.div>
             ))}
           </Stagger>

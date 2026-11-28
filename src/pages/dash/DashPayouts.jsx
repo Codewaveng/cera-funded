@@ -21,7 +21,7 @@ function useCountdown(target) {
 
 const STEPS = ['Requested', 'Risk review', 'Approved', 'Sent']
 const STEP_AT = { review: 1, approved: 2, paid: 4, rejected: 1 }
-const ICONS = { kyc: ShieldCheck, window: CalendarCheck, consistency: Scale, status: BadgeCheck, flat: Layers, single: Clock3, min: Coins }
+const ICONS = { kyc: ShieldCheck, window: CalendarCheck, consistency: Scale, profit: Scale, status: BadgeCheck, flat: Layers, single: Clock3, min: Coins }
 
 function Tracker({ at = 1, rejected }) {
   return (
@@ -61,7 +61,7 @@ export default function DashPayouts() {
   const payouts = hist?.payouts || []
   const live = payouts.find((p) => ['review', 'approved'].includes(p.status))
   const paidTotal = payouts.filter((p) => ['approved', 'paid'].includes(p.status)).reduce((s, p) => s + p.amount, 0)
-  const blocked = !a ? 'No funded account yet' : !a.eligible ? a.checks.find((c) => !c.ok)?.note : !method ? 'Add a payout method' : amt < 20000 ? 'Minimum payout is ₦20,000' : null
+  const blocked = !a ? 'No funded account yet' : !a.eligible ? a.checks.find((c) => !c.ok)?.note : !method ? 'Add a payout method' : amt < 5000 ? 'Minimum payout is ₦5,000' : null
 
   const submit = async (e) => {
     e.preventDefault()

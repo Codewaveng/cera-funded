@@ -5,10 +5,14 @@ import { rulesFor } from './plans.js'
 
 const lastSnap = new Map()
 
+// Breach floors. 'trailing-equity' (Cera Prop rule): starts at 80% of the starting balance and follows the
+// highest equity (floating P&L included) up forever, 20% of the starting balance below it. It never moves down.
+// daily is null when the plan has no daily loss limit. Older accounts keep the rules they were bought with.
 export function floors(a) {
   const r = a.rules
-  const daily = a.dayStartBalance - a.size * r.daily
-  const max = r.maxLossType === 'trailing' ? Math.min(a.highWater - a.size * r.maxLoss, a.size) : a.size * (1 - r.maxLoss)
+  const daily = r.daily ? a.dayStartBalance - a.size * r.daily : null
+  const max = r.maxLossType === 'trailing-equity' ? Math.max(a.highWater, a.size) - a.size * r.maxLoss
+    : r.maxLossType === 'trailing' ? Math.min(a.highWater - a.size * r.maxLoss, a.size) : a.size * (1 - r.maxLoss)
   return { daily, max, target: r.target ? a.size * (1 + r.target) : null }
 }
 
@@ -40,12 +44,14 @@ export async function evaluate(acctId, { equity, balance, hasOpen = false, close
     a.dayKey = today
     a.dayStartBalance = a.balance
   }
-  a.highWater = Math.max(a.highWater, a.balance)
+  // the trailing peak follows equity on the new rule, closed balance on older plans
+  a.highWater = Math.max(a.highWater, a.rules.maxLossType === 'trailing-equity' ? a.equity : a.balance)
 
   const f = floors(a)
   let event = null
-  if (a.equity <= f.daily || a.equity <= f.max) {
-    const reason = a.equity <= f.daily ? 'Daily loss limit' : 'Max loss limit'
+  const dailyHit = f.daily != null && a.equity <= f.daily
+  if (dailyHit || a.equity <= f.max) {
+    const reason = dailyHit ? 'Daily loss limit' : a.rules.maxLossType === 'trailing-equity' ? '20% trailing drawdown' : 'Max loss limit'
     a.status = 'breached'
     a.breachedAt = now
     a.breachReason = reason
@@ -53,15 +59,24 @@ export async function evaluate(acctId, { equity, balance, hasOpen = false, close
     event = 'breached'
     await a.save()
     if (closeAll) await closeAll(a)
-    await notify(a.user, 'risk', `${a.code} breached`, `${reason} was hit at equity ₦${Math.round(a.equity).toLocaleString('en-NG')}. You can reset this account at 15% off.`)
+    await notify(a.user, 'risk', `${a.code} breached`, `${reason} was hit at equity ₦${Math.round(a.equity).toLocaleString('en-NG')}. The account is closed under the rules. You can start a new challenge any time.`)
     return { status: 'breached', event }
   }
 
-  // warn at 70% of daily room used (once per day)
-  const used = (a.dayStartBalance - a.equity) / (a.size * a.rules.daily)
-  if (used >= 0.7 && !a.history.some((h) => h.event === 'daily-warning' && watDayKey(h.at) === today)) {
-    a.history.push({ at: now, event: 'daily-warning' })
-    await notify(a.user, 'risk', `Daily loss at ${Math.round(used * 100)}%`, `${a.code} has used ${Math.round(used * 100)}% of its daily loss room. It resets at 00:00 WAT.`)
+  if (a.rules.daily) {
+    // older plans: warn at 70% of daily room used (once per day)
+    const used = (a.dayStartBalance - a.equity) / (a.size * a.rules.daily)
+    if (used >= 0.7 && !a.history.some((h) => h.event === 'daily-warning' && watDayKey(h.at) === today)) {
+      a.history.push({ at: now, event: 'daily-warning' })
+      await notify(a.user, 'risk', `Daily loss at ${Math.round(used * 100)}%`, `${a.code} has used ${Math.round(used * 100)}% of its daily loss room. It resets at 00:00 WAT.`)
+    }
+  } else {
+    // trailing drawdown: warn once a day when equity is within 5% of the starting balance of the floor
+    const room = (a.equity - f.max) / a.size
+    if (room <= 0.05 && !a.history.some((h) => h.event === 'dd-warning' && watDayKey(h.at) === today)) {
+      a.history.push({ at: now, event: 'dd-warning' })
+      await notify(a.user, 'risk', `${a.code} is close to its drawdown floor`, `Equity is ₦${Math.round(a.equity - f.max).toLocaleString('en-NG')} above the 20% trailing floor (₦${Math.round(f.max).toLocaleString('en-NG')}). Touching it closes the account.`)
+    }
   }
 
   const enoughDays = (a.tradingDays?.length || 0) >= (a.rules.minDays || 0)
@@ -93,6 +108,6 @@ async function advancePhase(a, now) {
   if (a.market === 'forex') { a.status = 'awaiting_link'; a.mt5 = { fxRate: a.mt5?.fxRate } }
   const kind = next === 'funded' ? 'funded' : 'phase'
   await Certificate.create({ code: certCode(), user: a.user, account: a._id, kind, title: next === 'funded' ? 'Funded Trader' : 'Phase 1 Passed', amount: a.size, displayName: displayName(user), meta: { model: a.model, market: a.market } })
-  await notify(a.user, 'phase', next === 'funded' ? `${a.code} is funded` : `${a.code} passed Phase 1`, next === 'funded' ? 'Congratulations, you are a Cera Funded trader. Your split and payout window are now live.' : 'Phase 2 starts now with a 5% target.')
+  await notify(a.user, 'phase', next === 'funded' ? `${a.code} is funded` : `${a.code} passed Phase 1`, next === 'funded' ? 'Congratulations, you are a Cera Funded trader. Your first payout opens 14 days from now once you are 10% in profit.' : `Phase 2 starts now with a ${Math.round((a.rules.target || 0.08) * 100)}% target.`)
   return next === 'funded' ? 'funded' : 'phase2'
 }

@@ -11,6 +11,7 @@ import { config } from '../config.js'
 import { h, parse, bad, notFound, auth, displayName } from '../lib/http.js'
 import { deskAnalytics, globalTop } from '../services/analytics.js'
 import { notify } from '../services/risk.js'
+import { payoutState } from '../services/payouts.js'
 
 /* =================== public =================== */
 export const publicExtra = Router()
@@ -115,24 +116,8 @@ traderExtra.get('/payouts/eligibility', h(async (req, res) => {
   const accts = await TradingAccount.find({ user: req.user._id, phase: 'funded' })
   const out = []
   for (const a of accts) {
-    const since = a.lastPayoutAt || a.fundedAt || a.createdAt
-    const days = a.model === 'instant' ? 7 : 14
-    const opensAt = new Date(since.getTime() + days * 864e5)
-    const gross = Math.max(0, a.balance - a.size)
-    const share = Math.floor(gross * a.rules.split)
-    const consistencyOk = !a.rules.consistency || !gross || a.bestDayProfit / gross <= a.rules.consistency
-    const open = a.market === 'crypto' ? await Position.countDocuments({ account: a._id }) : 0
-    const inProgress = await Payout.exists({ account: a._id, status: { $in: ['review', 'approved'] } })
-    const checks = [
-      { k: 'kyc', label: 'KYC verified', ok: req.user.kyc?.status === 'approved', note: req.user.kyc?.status === 'approved' ? 'Approved' : req.user.kyc?.status === 'pending' ? 'In review' : 'Complete verification first' },
-      { k: 'window', label: `${days} days since last payout`, ok: Date.now() >= opensAt.getTime(), note: Date.now() >= opensAt.getTime() ? 'Window open' : `Opens ${opensAt.toDateString()}` },
-      { k: 'consistency', label: 'Consistency rule', ok: consistencyOk, note: a.rules.consistency ? `Best day under ${a.rules.consistency * 100}% of profit` : 'Not required on this plan' },
-      { k: 'status', label: 'No rule breaches', ok: a.status === 'active', note: a.status === 'active' ? 'Daily and max loss respected' : `Account ${a.status}` },
-      { k: 'flat', label: 'No open positions', ok: !open, note: open ? `${open} position(s) open` : 'All flat' },
-      { k: 'single', label: 'No payout in progress', ok: !inProgress, note: inProgress ? 'One request at a time' : 'Ready' },
-      { k: 'min', label: 'At least ₦20,000 available', ok: share >= 20000, note: `₦${share.toLocaleString('en-NG')} available` },
-    ]
-    out.push({ code: a.code, market: a.market, platform: a.platform, size: a.size, split: a.rules.split, gross, share, opensAt, eligible: checks.every((c) => c.ok), checks })
+    const st = await payoutState(a, req.user)
+    out.push({ code: a.code, market: a.market, platform: a.platform, size: a.size, split: st.split, gross: st.gross, share: st.share, opensAt: st.opensAt, first: st.first, eligible: st.eligible, checks: st.checks })
   }
   res.json({ accounts: out, methods: req.user.payoutMethods })
 }))

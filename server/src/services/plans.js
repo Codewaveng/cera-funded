@@ -4,18 +4,28 @@ import { MARKET_PLANS, MARKET_INFO, SIZES } from '../../../src/data/plans.js'
 
 export { MARKET_PLANS, MARKET_INFO, SIZES }
 
+// Cera Prop model: one main rule on every account (evaluation and funded), a 20% pure trailing drawdown on
+// equity. No daily loss limit, no minimum days, no consistency rule, no time limit.
+const ONE_RULE = { daily: null, maxLoss: 0.20, maxLossType: 'trailing-equity', minDays: 0, split: 0.8 }
 export const RULES = {
   forex: {
-    'two-step': { targets: [0.08, 0.05], daily: 0.05, maxLoss: 0.10, maxLossType: 'static', minDays: 3, leverage: 100, split: 0.8 },
-    'one-step': { targets: [0.10], daily: 0.04, maxLoss: 0.06, maxLossType: 'trailing', minDays: 3, leverage: 50, split: 0.8 },
-    instant: { targets: [], daily: 0.03, maxLoss: 0.06, maxLossType: 'trailing', minDays: 0, leverage: 30, split: 0.7, consistency: 0.2 },
+    'two-step': { ...ONE_RULE, targets: [0.10, 0.08], leverage: 100 },
+    'one-step': { ...ONE_RULE, targets: [0.10], leverage: 100 },
+    instant: { ...ONE_RULE, targets: [], leverage: 100 },
   },
   crypto: {
-    'two-step': { targets: [0.08, 0.05], daily: 0.05, maxLoss: 0.10, maxLossType: 'static', minDays: 3, leverage: 10, split: 0.8 },
-    'one-step': { targets: [0.10], daily: 0.04, maxLoss: 0.07, maxLossType: 'trailing', minDays: 3, leverage: 10, split: 0.8 },
-    instant: { targets: [], daily: 0.03, maxLoss: 0.06, maxLossType: 'trailing', minDays: 0, leverage: 5, split: 0.7, consistency: 0.2 },
+    'two-step': { ...ONE_RULE, targets: [0.10, 0.08], leverage: 10 },
+    'one-step': { ...ONE_RULE, targets: [0.10], leverage: 10 },
+    instant: { ...ONE_RULE, targets: [], leverage: 10 },
   },
 }
+
+// Payout policy (same for every model):
+//   first payout: 14 calendar days after funding AND at least 10% profit; then on demand, every 7 days.
+//   split 80% to the trader, rising to 90% after 3 successful payouts; minimum payout ₦5,000.
+export const PAYOUT = { firstDays: 14, firstProfit: 0.10, nextDays: 7, min: 5000, split: 0.8, splitUp: 0.9, splitAfter: 3 }
+// Combined starting balance of a trader's live accounts can't go above this.
+export const MAX_ALLOCATION = 10_000_000
 
 export const PROMOS = { CERA20: 0.2 }
 
@@ -31,7 +41,7 @@ export function quote({ market, model, size, promoCode }) {
 export function rulesFor(market, model, phase) {
   const r = RULES[market][model]
   const target = phase === 'phase1' ? r.targets[0] : phase === 'phase2' ? r.targets[1] : null
-  return { target: target ?? null, daily: r.daily, maxLoss: r.maxLoss, maxLossType: r.maxLossType, minDays: r.minDays, consistency: r.consistency ?? null, leverage: r.leverage, split: r.split }
+  return { target: target ?? null, daily: r.daily ?? null, maxLoss: r.maxLoss, maxLossType: r.maxLossType, minDays: r.minDays, consistency: r.consistency ?? null, leverage: r.leverage, split: r.split }
 }
 
 export const firstPhase = (model) => (model === 'instant' ? 'funded' : 'phase1')

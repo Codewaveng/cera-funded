@@ -97,7 +97,7 @@ const TradingAccountSchema = new Schema({
     target: Number, // fraction for current phase, null when funded / instant
     daily: Number,
     maxLoss: Number,
-    maxLossType: { type: String, enum: ['static', 'trailing'] },
+    maxLossType: { type: String, enum: ['static', 'trailing', 'trailing-equity'] }, // trailing-equity: floor = highest equity - maxLoss x size, never stops
     minDays: Number,
     consistency: Number, // best day must be under this share of profit (instant)
     leverage: Number,

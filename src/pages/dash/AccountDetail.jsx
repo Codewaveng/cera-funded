@@ -107,7 +107,7 @@ export default function AccountDetail() {
         title={<span className="flex flex-wrap items-center gap-3">{a.id}<Pill tone={phaseTone(a)} className="text-[12.5px]">{breached ? 'Breached' : a.phase}</Pill></span>}
         sub={`${a.plan} · ${fmtSize(a.size)} · ${a.platform} · started ${a.created}`}
         action={breached
-          ? <Link to={`/dashboard/new-challenge?market=${a.market}&plan=${a.plan === 'Instant' ? 'instant' : 'two-step'}&size=${a.size}`} className="btn btn-md btn-dark"><RotateCcw size={16} />Reset at 15% off</Link>
+          ? <Link to={`/dashboard/new-challenge?market=${a.market}&plan=${a.model}&size=${a.size}`} className="btn btn-md btn-dark"><RotateCcw size={16} />Start a new challenge</Link>
           : a.phase === 'Funded' ? <Link to="/dashboard/payouts" className="btn btn-md btn-primary"><Wallet size={16} />Request payout</Link> : null}
       />
 
@@ -154,10 +154,10 @@ export default function AccountDetail() {
 
       <h2 className="mb-3 mt-8 text-[17px] font-semibold">Trading objectives</h2>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Objective label="Daily loss" value={Math.max(0, -today / a.size * 100)} limit={a.daily} sub="Resets 00:00 WAT" />
-        <Objective label="Max loss" value={Math.max(0, breached ? a.maxLoss : dd)} limit={a.maxLoss} sub={`Equity floor ${naira(floor)}`} />
-        {a.target ? <Objective label="Profit target" value={Math.max(0, s.pct)} limit={a.target} good sub={`Target ${naira(target)}`} /> : <Objective label="Profit" value={Math.max(0, s.pct)} limit={10} good sub={`Split ${a.split}%`} />}
-        <Objective label="Trading days" value={a.tradingDays} limit={Math.max(1, a.minDays)} unit=" days" good sub={`Minimum ${a.minDays} days`} />
+        {a.daily > 0 && <Objective label="Daily loss" value={Math.max(0, -today / a.size * 100)} limit={a.daily} sub="Resets 00:00 WAT" />}
+        <Objective label={a.trailingEquity ? `${a.maxLoss}% trailing drawdown` : 'Max loss'} value={Math.max(0, breached ? a.maxLoss : dd)} limit={a.maxLoss} sub={a.trailingEquity ? `Floor ${naira(floor)}, follows your highest equity` : `Equity floor ${naira(floor)}`} />
+        {a.target ? <Objective label="Profit target" value={Math.max(0, s.pct)} limit={a.target} good sub={`Target ${naira(target)}`} /> : <Objective label="Profit" value={Math.max(0, s.pct)} limit={10} good sub={`First payout at 10% · split ${a.split}%`} />}
+        {a.minDays > 0 && <Objective label="Trading days" value={a.tradingDays} limit={Math.max(1, a.minDays)} unit=" days" good sub={`Minimum ${a.minDays} days`} />}
       </div>
 
       <div className="mt-8 grid gap-6 xl:grid-cols-[1fr_1.6fr]">

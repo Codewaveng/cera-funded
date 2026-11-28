@@ -24,6 +24,7 @@ export function toView(a, snapshots = []) {
     target: a.rules?.target ? a.rules.target * 100 : null,
     daily: (a.rules?.daily || 0) * 100,
     maxLoss: (a.rules?.maxLoss || 0) * 100,
+    trailingEquity: a.rules?.maxLossType === 'trailing-equity',
     split: Math.round((a.rules?.split || 0) * 100),
     created: created.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
     equityNow: a.equity,

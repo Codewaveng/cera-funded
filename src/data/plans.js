@@ -1,55 +1,46 @@
 // Challenge catalogue: two markets (Forex on MT5, Crypto perps on Hyperliquid),
 // three models each, naira-denominated sizes. Prices and rules are a proposal; confirm before launch.
-export const SIZES = [200000, 500000, 1000000, 2500000, 5000000, 10000000]
-export const MAX_ALLOCATION = 50000000
+export const SIZES = [50000, 100000, 200000, 500000, 1000000, 2000000, 5000000, 10000000]
+export const MAX_ALLOCATION = 10000000 // combined starting balance of a trader's live accounts
 
-const forexModels = {
-  'two-step': {
-    key: 'two-step', name: '2 Step', tag: 'Most popular', short: 'Two phases, widest drawdown',
-    blurb: 'Two relaxed phases and a 10% max loss. The classic route to a funded naira account.',
-    prices: { 200000: 9500, 500000: 18500, 1000000: 32000, 2500000: 69000, 5000000: 129000, 10000000: 239000 },
-    target: '8% then 5%', daily: '5%', max: '10% static', days: '3 per phase', split: '80% up to 90%', leverage: '1:100',
-    rules: [['Profit target', 'Phase 1: 8% · Phase 2: 5%'], ['Daily loss limit', '5%'], ['Max loss', '10% static'], ['Min trading days', '3 per phase'], ['Time limit', 'Unlimited'], ['Profit split', '80%, scaling to 90%'], ['Leverage', '1:100'], ['First payout', '14 days after funding'], ['Fee refund', 'With your first payout']],
-  },
-  'one-step': {
-    key: 'one-step', name: '1 Step', tag: 'Fastest', short: 'One target, then funded',
-    blurb: 'One phase, one target. Hit 10% and you are funded.',
-    prices: { 200000: 11500, 500000: 22500, 1000000: 39000, 2500000: 84000, 5000000: 157000, 10000000: 289000 },
-    target: '10%', daily: '4%', max: '6% trailing', days: '3', split: '80% up to 90%', leverage: '1:50',
-    rules: [['Profit target', '10%'], ['Daily loss limit', '4%'], ['Max loss', '6% trailing'], ['Min trading days', '3'], ['Time limit', 'Unlimited'], ['Profit split', '80%, scaling to 90%'], ['Leverage', '1:50'], ['First payout', '14 days after funding'], ['Fee refund', 'With your first payout']],
-  },
-  instant: {
-    key: 'instant', name: 'Instant', tag: 'No evaluation', short: 'Funded from day one',
-    blurb: 'Skip the challenge. Trade a funded account from day one with tighter risk rules.',
-    prices: { 200000: 24000, 500000: 52000, 1000000: 95000, 2500000: 219000, 5000000: 419000, 10000000: 799000 },
-    target: 'None', daily: '3%', max: '6% trailing', days: 'None', split: '70% up to 80%', leverage: '1:30',
-    rules: [['Profit target', 'None'], ['Daily loss limit', '3%'], ['Max loss', '6% trailing'], ['Consistency', 'Best day under 20% of profit'], ['Time limit', 'Unlimited'], ['Profit split', '70%, scaling to 80%'], ['Leverage', '1:30'], ['First payout', '7 days after start'], ['Fee refund', 'Not applicable']],
-  },
+// Cera Prop launch fees (same for forex and crypto). One main rule everywhere: 20% pure trailing drawdown.
+const PRICES = {
+  'two-step': { 50000: 4500, 100000: 7500, 200000: 12000, 500000: 25000, 1000000: 45000, 2000000: 80000, 5000000: 175000, 10000000: 320000 },
+  'one-step': { 50000: 6000, 100000: 9500, 200000: 15000, 500000: 32000, 1000000: 58000, 2000000: 105000, 5000000: 230000, 10000000: 420000 },
+  instant: { 50000: 12000, 100000: 18000, 200000: 28000, 500000: 55000, 1000000: 95000, 2000000: 170000, 5000000: 380000, 10000000: 700000 },
 }
-
-const cryptoModels = {
-  'two-step': {
-    key: 'two-step', name: '2 Step', tag: 'Most popular', short: 'Two phases, room to breathe',
-    blurb: 'Two phases on Hyperliquid perps with a 10% max loss. Trade 24/7, weekends included.',
-    prices: { 200000: 11000, 500000: 21500, 1000000: 37000, 2500000: 79000, 5000000: 149000, 10000000: 275000 },
-    target: '8% then 5%', daily: '5%', max: '10% static', days: '3 per phase', split: '80% up to 90%', leverage: 'Up to 1:10',
-    rules: [['Profit target', 'Phase 1: 8% · Phase 2: 5%'], ['Daily loss limit', '5%'], ['Max loss', '10% static'], ['Min trading days', '3 per phase'], ['Trading hours', '24/7, weekends included'], ['Profit split', '80%, scaling to 90%'], ['Leverage', 'BTC, ETH 1:10 · alts 1:5'], ['Funding fees', 'Counted in your P&L'], ['Fee refund', 'With your first payout']],
-  },
-  'one-step': {
-    key: 'one-step', name: '1 Step', tag: 'Fastest', short: 'One target on Hyperliquid',
-    blurb: 'One phase on Hyperliquid perps. Hit 10% and you are funded.',
-    prices: { 200000: 13500, 500000: 26000, 1000000: 45000, 2500000: 96000, 5000000: 179000, 10000000: 329000 },
-    target: '10%', daily: '4%', max: '7% trailing', days: '3', split: '80% up to 90%', leverage: 'Up to 1:10',
-    rules: [['Profit target', '10%'], ['Daily loss limit', '4%'], ['Max loss', '7% trailing'], ['Min trading days', '3'], ['Trading hours', '24/7, weekends included'], ['Profit split', '80%, scaling to 90%'], ['Leverage', 'BTC, ETH 1:10 · alts 1:5'], ['Funding fees', 'Counted in your P&L'], ['Fee refund', 'With your first payout']],
-  },
-  instant: {
-    key: 'instant', name: 'Instant', tag: 'No evaluation', short: 'Trade Hyperliquid funded today',
-    blurb: 'Skip the challenge and trade Hyperliquid perps funded from day one.',
-    prices: { 200000: 27000, 500000: 58000, 1000000: 105000, 2500000: 239000, 5000000: 459000, 10000000: 869000 },
-    target: 'None', daily: '3%', max: '6% trailing', days: 'None', split: '70% up to 80%', leverage: 'Up to 1:5',
-    rules: [['Profit target', 'None'], ['Daily loss limit', '3%'], ['Max loss', '6% trailing'], ['Consistency', 'Best day under 20% of profit'], ['Trading hours', '24/7, weekends included'], ['Profit split', '70%, scaling to 80%'], ['Leverage', 'Up to 1:5'], ['First payout', '7 days after start'], ['Fee refund', 'Not applicable']],
-  },
+const COMMON = { daily: 'None', max: '20% trailing', days: 'None', split: '80% up to 90%' }
+const ruleRows = (target, extra) => [
+  ['Profit target', target], ['Drawdown', '20% trailing on equity'], ['Daily loss limit', 'None'], ['Min trading days', 'None'],
+  ['Time limit', 'Unlimited'], ['Consistency rule', 'None'], ['Profit split', '80%, rising to 90% after 3 payouts'], ...extra,
+  ['First payout', 'After 14 days and 10% profit'], ['Then', 'On demand, every 7 days'],
+]
+function models(m) {
+  const lev = m === 'forex' ? [['Leverage', '1:100']] : [['Leverage', 'BTC, ETH 1:10 · alts 1:5'], ['Trading hours', '24/7, weekends included']]
+  const where = m === 'forex' ? 'on MT5' : 'on Hyperliquid perps'
+  return {
+    'two-step': {
+      key: 'two-step', name: '2 Step', tag: 'Lowest fee', short: 'Two phases, lowest price',
+      blurb: `Hit 10%, then 8%, ${where}. One rule only: a 20% trailing drawdown. No daily limit, no time limit.`,
+      prices: PRICES['two-step'], target: '10% then 8%', ...COMMON, leverage: lev[0][1],
+      rules: ruleRows('Phase 1: 10% · Phase 2: 8%', lev),
+    },
+    'one-step': {
+      key: 'one-step', name: '1 Step', tag: 'Most popular', short: 'One target, then funded',
+      blurb: `One phase, one target. Hit 10% ${where} and you are funded. No daily limit, no minimum days.`,
+      prices: PRICES['one-step'], target: '10%', ...COMMON, leverage: lev[0][1],
+      rules: ruleRows('10%', lev),
+    },
+    instant: {
+      key: 'instant', name: 'Instant', tag: 'No evaluation', short: 'Funded from day one',
+      blurb: `Skip the challenge and trade funded ${where} from day one. Same single rule: 20% trailing drawdown.`,
+      prices: PRICES.instant, target: 'None', ...COMMON, leverage: lev[0][1],
+      rules: ruleRows('None', lev),
+    },
+  }
 }
+const forexModels = models('forex')
+const cryptoModels = models('crypto')
 
 export const MARKET_INFO = {
   forex: { key: 'forex', name: 'Forex', title: 'Forex & gold', venue: 'MT5', platforms: ['MT5'], hours: '24/5', instruments: '40+ FX pairs, gold, silver and indices', blurb: 'Trade majors, minors, gold and indices on MetaTrader 5.' },
@@ -61,7 +52,7 @@ export const PLANS = forexModels
 export const PLAN_ORDER = ['instant', 'one-step', 'two-step']
 
 const trim = (x) => String(+x.toFixed(2)).replace(/\.0+$/, '')
-// ₦200K, ₦2.5M, ₦10M
+// ₦50K, ₦2M, ₦10M
 export const fmtSize = (n) => (n >= 1e9 ? `₦${trim(n / 1e9)}B` : n >= 1e6 ? `₦${trim(n / 1e6)}M` : n >= 1e3 ? `₦${trim(n / 1e3)}K` : `₦${n}`)
 // ₦1,250,000. Losses use accounting brackets, (₦12,400), so no dash ever shows.
 export const naira = (n, digits = 0) => {

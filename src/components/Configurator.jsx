@@ -38,7 +38,7 @@ export default function Configurator({ initialMarket = 'forex' }) {
 
   const switchMarket = (m) => { setMarket(m); setPlatform(MARKET_INFO[m].platforms[0]) }
   const stats = [
-    [Target, 'Profit target', p.target], [TrendingDown, 'Daily loss', p.daily], [ShieldAlert, 'Max loss', p.max],
+    [Target, 'Profit target', p.target], [TrendingDown, 'Daily loss', p.daily], [ShieldAlert, 'Drawdown', p.max],
     [CalendarDays, 'Min days', p.days], [Percent, 'Profit split', p.split], [Gauge, 'Leverage', p.leverage],
   ]
 
@@ -137,7 +137,7 @@ export default function Configurator({ initialMarket = 'forex' }) {
                 <span className="num pb-1.5 text-[15px] text-white/35 line-through">{naira(full)}</span>
               </motion.div>
             </AnimatePresence>
-            <div className="mt-2 text-[12.5px] text-dim">One time fee{model !== 'instant' ? ', refunded with your first payout' : ''}</div>
+            <div className="mt-2 text-[12.5px] text-dim">One time fee. No subscriptions, no free resets.</div>
             <ul className="mt-5 space-y-2.5 border-t border-white/10 pt-5 text-[14px] text-white/85">
               {p.rules.slice(0, 6).map(([k, v]) => (
                 <li key={k} className="flex justify-between gap-4"><span className="text-dim">{k}</span><span className="text-right font-medium">{v}</span></li>

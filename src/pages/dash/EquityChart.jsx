@@ -35,7 +35,7 @@ export default function EquityChart({ data, start, floor, target, height = 300, 
           <XAxis dataKey="day" tickLine={false} axisLine={false} tick={{ fill: '#7A857F', fontSize: 11.5 }} minTickGap={28} />
           <YAxis domain={[min, max]} tickFormatter={fmt} tickLine={false} axisLine={false} width={60} tick={{ fill: '#7A857F', fontSize: 11.5 }} />
           <Tooltip content={<Tip />} cursor={{ stroke: '#C9D3CE', strokeDasharray: '4 4' }} />
-          {floor && <ReferenceLine y={floor} stroke="#EF4444" strokeDasharray="5 5" label={{ value: 'Max loss', position: 'insideBottomRight', fill: '#EF4444', fontSize: 11 }} />}
+          {floor && <ReferenceLine y={floor} stroke="#EF4444" strokeDasharray="5 5" label={{ value: 'Drawdown floor', position: 'insideBottomRight', fill: '#EF4444', fontSize: 11 }} />}
           {target && <ReferenceLine y={target} stroke="#077842" strokeDasharray="5 5" label={{ value: 'Target', position: 'insideTopRight', fill: '#077842', fontSize: 11 }} />}
           <Area type="monotone" dataKey="balance" stroke="#A7B3AD" strokeWidth={1.5} fill="none" dot={false} />
           <Area type="monotone" dataKey="equity" stroke={color} strokeWidth={2.25} fill={`url(#eq-${breached})`} dot={false} activeDot={{ r: 4, fill: '#C8F542', stroke: '#077842', strokeWidth: 2 }} animationDuration={1200} />

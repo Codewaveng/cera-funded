@@ -76,7 +76,7 @@ export async function placeOrder(acct, o) {
   const qty = (o.margin * lev) / RATE() / px
   const st = await accountState(acct)
   if (!o.reduceOnly && o.margin > st.available) throw bad('Not enough available margin')
-  const dailyFloor = acct.dayStartBalance - acct.size * acct.rules.daily
+  const dailyFloor = acct.rules.daily ? acct.dayStartBalance - acct.size * acct.rules.daily : -Infinity // none on current plans
   if (st.equity <= dailyFloor) throw bad('Daily loss limit reached for today')
   if (o.sl) {
     const slLoss = Math.abs(qty * (o.sl - px) * RATE())

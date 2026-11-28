@@ -138,7 +138,7 @@ export default function NewChallenge() {
   }
   const p = PLANS[plan]
   const price = p.prices[size]
-  const rate = code.trim().toUpperCase() === 'CERA20' ? 0.2 : 0.1
+  const rate = code.trim().toUpperCase() === 'CERA20' ? 0.2 : 0 // must match the server's PROMOS
   const discount = applied ? Math.round(price * rate) : 0
   const total = price - discount
 
@@ -263,7 +263,7 @@ export default function NewChallenge() {
                   <div className="relative flex-1"><Tag size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-4" /><input value={code} onChange={(e) => setCode(e.target.value)} className="input h-10 pl-9 text-[14px]" placeholder="Promo code" /></div>
                   <button onClick={() => setApplied(code.trim().length > 0)} className="btn btn-sm btn-ghost h-10">Apply</button>
                 </div>
-                {applied && <div className="mt-2 text-[12.5px] text-brand-600">Code applied: {rate * 100}% off</div>}
+                {applied && (rate ? <div className="mt-2 text-[12.5px] text-brand-600">Code applied: {rate * 100}% off</div> : <div className="mt-2 text-[12.5px] text-red-600">That code isn't valid.</div>)}
                 <div className="mt-5 space-y-2 border-t border-line pt-4 text-[14px]">
                   <div className="flex justify-between"><span className="text-ink-3">Challenge fee</span><span className="num">{fmtMoney(price)}</span></div>
                   {applied && <div className="flex justify-between text-brand-600"><span>Discount</span><span className="num">({fmtMoney(discount)})</span></div>}

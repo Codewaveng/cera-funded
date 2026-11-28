@@ -4,7 +4,8 @@ import { User, Purchase, TradingAccount, Fill, Snapshot, Payout, Certificate, No
 import { config } from '../config.js'
 import { h, parse, bad, notFound, forbidden, auth, purchaseRef, payoutRef } from '../lib/http.js'
 import { open } from '../lib/secret.js'
-import { quote, MARKET_INFO } from '../services/plans.js'
+import { quote, MARKET_INFO, PAYOUT, MAX_ALLOCATION } from '../services/plans.js'
+import { payoutState } from '../services/payouts.js'
 import { paystackLive, paystackInit, paystackVerify, fulfil } from '../services/provisioning.js'
 import { paykassaLive, paykassaCreate, PAYKASSA_COINS, usdFor } from '../services/paykassa.js'
 import { freeCheckout } from '../services/settings.js'
@@ -58,6 +59,10 @@ r.post('/checkout', h(async (req, res) => {
   if (!q) throw bad('Unknown plan or size')
   if (d.market === 'crypto') d.platform = 'Hyperliquid'
   else if (!MARKET_INFO.forex.platforms.includes(d.platform || 'MT5')) throw bad('Forex challenges run on MetaTrader 5')
+  // Max allocation: a trader's live accounts (incl. any still being set up) can't start above ₦10M combined.
+  const live = await TradingAccount.find({ user: req.user._id, status: { $in: ['active', 'provisioning', 'awaiting_link'] } }).select('size').lean()
+  const used = live.reduce((s, x) => s + x.size, 0)
+  if (used + d.size > MAX_ALLOCATION) throw bad(`Maximum allocation is ₦${MAX_ALLOCATION.toLocaleString('en-NG')} per trader. You have ₦${used.toLocaleString('en-NG')} in live accounts, so you can add up to ₦${Math.max(0, MAX_ALLOCATION - used).toLocaleString('en-NG')}.`)
   // A forex challenge needs a free Exness demo of the right size; sold-out sizes can't be bought.
   if (d.market === 'forex' && !((await forexAvailability([d.size]))[d.size] > 0)) throw bad('That account size is sold out right now. Pick another size or check back soon.')
   // Free during launch (FREE_CHECKOUT) for everyone; otherwise only an admin's test order skips payment.
@@ -121,7 +126,8 @@ const view = async (a) => {
     const st = await accountState(a)
     Object.assign(out, { equity: st.equity, unrealized: st.unrealized, available: st.available, usedMargin: st.usedMargin, openPositions: st.positions.length })
   }
-  out.dailyUsed = Math.max(0, (a.dayStartBalance - out.equity) / (a.size * a.rules.daily))
+  out.dailyUsed = a.rules.daily ? Math.max(0, (a.dayStartBalance - out.equity) / (a.size * a.rules.daily)) : 0 // no daily limit on current plans
+  out.ddUsed = Math.max(0, Math.min(1, (Math.max(a.highWater, a.size) - out.equity) / (a.size * a.rules.maxLoss))) // share of the drawdown room used
   out.profit = out.equity - a.size
   return out
 }
@@ -213,22 +219,16 @@ r.get('/payouts', h(async (req, res) => {
 }))
 
 r.post('/payouts', h(async (req, res) => {
-  const d = parse(z.object({ account: z.string(), amount: z.number().int().min(20000), methodId: z.string() }), req.body)
+  const d = parse(z.object({ account: z.string(), amount: z.number().int().min(PAYOUT.min), methodId: z.string() }), req.body)
   const a = await own(req, d.account)
   if (a.phase !== 'funded' || a.status !== 'active') throw bad('Payouts are for active funded accounts')
-  if (req.user.kyc?.status !== 'approved') throw bad('Complete KYC before your first payout')
-  const since = a.lastPayoutAt || a.fundedAt
-  const days = a.model === 'instant' ? 7 : 14
-  if (since && Date.now() - since.getTime() < days * 864e5) throw bad(`Next payout window opens ${new Date(since.getTime() + days * 864e5).toDateString()}`)
-  if (a.market === 'crypto' && (await Position.exists({ account: a._id }))) throw bad('Close open positions before requesting a payout')
-  if (await Payout.exists({ account: a._id, status: { $in: ['review', 'approved'] } })) throw bad('You already have a payout in progress')
-  const gross = a.balance - a.size
-  const share = Math.floor(gross * a.rules.split)
-  if (d.amount > share) throw bad(`You can withdraw up to ₦${share.toLocaleString('en-NG')}`)
-  if (a.rules.consistency && gross > 0 && a.bestDayProfit / gross > a.rules.consistency) throw bad('Consistency rule: your best day is above 20% of total profit')
+  const st = await payoutState(a, req.user)
+  const failed = st.checks.find((c) => !c.ok && c.k !== 'min')
+  if (failed) throw bad(`${failed.label}: ${failed.note}`)
+  if (d.amount > st.share) throw bad(`You can withdraw up to ₦${st.share.toLocaleString('en-NG')} (${Math.round(st.split * 100)}% of your profit)`)
   const method = req.user.payoutMethods.id(d.methodId)
   if (!method) throw bad('Choose a payout method')
-  const p = await Payout.create({ user: req.user._id, account: a._id, reference: payoutRef(), amount: d.amount, gross: Math.round(d.amount / a.rules.split), method: method.toObject(), timeline: [{ status: 'review', at: new Date() }] })
+  const p = await Payout.create({ user: req.user._id, account: a._id, reference: payoutRef(), amount: d.amount, gross: Math.round(d.amount / st.split), method: method.toObject(), timeline: [{ status: 'review', at: new Date() }] })
   await notify(req.user._id, 'payout', 'Payout request received', `Your ₦${d.amount.toLocaleString('en-NG')} request on ${a.code} is in review. Typical review is under 24 hours.`)
   res.status(201).json({ payout: p })
 }))

@@ -62,7 +62,7 @@ function Hero() {
             ))}
           </h1>
           <motion.p initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, ease, delay: 0.5 }} className="mt-7 max-w-[500px] text-[17px] leading-relaxed text-white/65 sm:text-[18px]">
-            Naira accounts up to ₦10M. Prove your edge on MT5 or Hyperliquid, keep up to 90% of the profit and get paid to your Nigerian bank in under 24 hours.
+            Naira accounts up to ₦10M. Prove your edge on MT5 or Hyperliquid, one simple 20% trailing drawdown, keep up to 90% of the profit, paid to your Nigerian bank.
           </motion.p>
           <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, ease, delay: 0.6 }} className="mt-9 flex flex-col gap-3 sm:flex-row">
             <Link to="/challenges" className="btn btn-lg btn-lime group font-bold">Get funded from ₦7,600 <ArrowRight size={18} className="transition group-hover:translate-x-0.5" /></Link>
@@ -288,15 +288,15 @@ function Why() {
             <div className="absolute inset-0 opacity-30 [background-image:radial-gradient(rgba(255,255,255,.2)_1px,transparent_1px)] [background-size:20px_20px]" />
             <div className="relative grid items-end gap-6 sm:grid-cols-[1fr_auto]">
               <div>
-                <h3 className="text-[30px] font-black leading-tight tracking-tight">Paid in <span className="text-lime">24 hours</span>, straight to your bank.</h3>
-                <p className="mt-3 max-w-sm text-[15px] text-white/75">Request any business day. GTBank, Access, Zenith, OPay, Kuda, Moniepoint or USDT. Late? We add ₦50,000 to your payout.</p>
+                <h3 className="text-[30px] font-black leading-tight tracking-tight">Paid in <span className="text-lime">1 to 3 days</span>, straight to your bank.</h3>
+                <p className="mt-3 max-w-sm text-[15px] text-white/75">Withdraw on demand every 7 days from ₦5,000. GTBank, Access, Zenith, OPay, Kuda, Moniepoint or USDT.</p>
               </div>
               <CoinStack />
             </div>
           </motion.div>
           <motion.div variants={item} className="relative overflow-hidden rounded-[28px] bg-night p-8 text-white lg:col-span-3">
             <h3 className="text-[30px] font-black leading-tight tracking-tight">Keep up to <span className="text-lime">90%</span> of every win.</h3>
-            <p className="mt-3 max-w-sm text-[15px] text-white/65">Start at 80% and climb to 90% as you scale. No tier maze, the split is on the price card.</p>
+            <p className="mt-3 max-w-sm text-[15px] text-white/65">Start at 80% and move to 90% after three successful payouts. No tier maze.</p>
             <div className="mt-8 space-y-3">
               {[['You', 90, 'bg-lime'], ['Cera', 10, 'bg-white/20']].map(([l, v, c]) => (
                 <div key={l} className="flex items-center gap-3">
@@ -316,7 +316,7 @@ function Why() {
           </motion.div>
           <motion.div variants={item} className="rounded-[28px] border border-line bg-mist p-8 lg:col-span-2">
             <div className="space-y-2">
-              {['News trading allowed', 'Hold over weekends', 'EAs and bots welcome', 'No time limits'].map((t, i) => (
+              {['No daily loss limit', 'News & scalping allowed', 'EAs and weekends welcome', 'No time limits'].map((t, i) => (
                 <motion.div key={t} initial={{ opacity: 0, x: -10 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: true }} transition={{ delay: i * 0.08 }} className="flex items-center gap-2.5 rounded-xl bg-white px-3 py-2.5 text-[14px] font-medium shadow-card"><Check size={16} className="text-brand-500" />{t}</motion.div>
               ))}
             </div>
@@ -328,8 +328,8 @@ function Why() {
                 <motion.div key={i} initial={{ height: 0 }} whileInView={{ height: h }} viewport={{ once: true }} transition={{ delay: i * 0.1, duration: 0.8, ease }} className={`w-9 rounded-xl ${i === 4 ? 'bg-lime' : 'bg-brand-500'}`} style={{ opacity: 0.5 + i * 0.12 }} />
               ))}
             </div>
-            <h3 className="mt-6 text-[22px] font-black tracking-tight">Scale to ₦50M</h3>
-            <p className="mt-2 text-[15px] text-ink-3">Hit 10% over three payout cycles and your balance grows 25%. Again and again.</p>
+            <h3 className="mt-6 text-[22px] font-black tracking-tight">80% split, then 90%</h3>
+            <p className="mt-2 text-[15px] text-ink-3">Three successful payouts lift your split to 90%. Hold up to ₦10M across your accounts.</p>
           </motion.div>
         </Stagger>
       </div>
@@ -340,9 +340,9 @@ function Why() {
 /* ---------------- Steps ---------------- */
 function Steps() {
   const steps = [
-    [Zap, 'Pick and pay', 'Choose forex or crypto, a model and a naira size. Pay by card, transfer or USDT. Login lands in minutes.'],
-    [Clock3, 'Pass on your clock', 'Hit the target on MT5 or Hyperliquid. No time limit. News, weekends and bots allowed.'],
-    [Wallet, 'Get paid', 'Request a payout every 14 days. Reviewed in under 24 hours, sent to your bank with a certificate.'],
+    [Zap, 'Pick and pay', 'Choose forex or crypto, a model and a naira size from ₦50K to ₦10M. Pay in USDT. Your login lands in minutes.'],
+    [Clock3, 'Pass on your clock', 'Hit the target on MT5 or Hyperliquid. One rule: 20% trailing drawdown. No daily limit, no time limit.'],
+    [Wallet, 'Get paid', 'First payout 14 days after funding at 10% profit, then every 7 days on demand. 80% split, rising to 90%.'],
   ]
   return (
     <section className="bg-mist/70 py-24 sm:py-32">
@@ -374,11 +374,11 @@ function Compare() {
   const rows = [
     ['Account currency', 'Naira', 'US dollars'],
     ['Crypto perps on Hyperliquid', true, false],
-    ['Payout to Nigerian bank', 'Under 24 hours', '3 to 14 days'],
-    ['Late payout guarantee', '₦50,000 added', false],
+    ['Payout to Nigerian bank', true, false],
+    ['Daily loss limit', 'None', '4 to 5%'],
+    ['Max drawdown', '20% trailing', '6 to 10%'],
     ['Max profit split', '90%', '80%'],
     ['Time limit', 'None', '30 days'],
-    ['Fee refunded', true, 'Sometimes'],
   ]
   const cell = (v, good) => (v === true ? <Check size={18} className="mx-auto text-brand-500" /> : v === false ? <XIcon size={18} className="mx-auto text-ink/25" /> : <span className={good ? 'font-bold text-ink' : 'text-ink-3'}>{v}</span>)
   return (
@@ -418,7 +418,7 @@ function Final() {
       ))}
       <div className="wrap relative">
         <Reveal><h2 className="h-mega">Your move.</h2></Reveal>
-        <Reveal delay={0.1}><p className="mx-auto mt-6 max-w-lg text-[18px] text-white/60">Forex or crypto. ₦200K to ₦10M. Paid in naira. Start today with 20% off.</p></Reveal>
+        <Reveal delay={0.1}><p className="mx-auto mt-6 max-w-lg text-[18px] text-white/60">Forex or crypto. ₦50K to ₦10M. One rule. Paid in naira.</p></Reveal>
         <Reveal delay={0.15} className="mt-10 flex flex-col justify-center gap-3 sm:flex-row">
           <Link to="/challenges" className="btn btn-lg btn-lime font-bold">Get funded <ArrowRight size={18} /></Link>
           <Link to="/rules" className="btn btn-lg border border-white/15 text-white hover:bg-white/10">Read the rules</Link>

@@ -341,9 +341,12 @@ export default function CryptoTerminal() {
   const usedMargin = st?.usedMargin ?? 0
   const equity = balance + totalU
   const available = Math.max(0, equity - usedMargin)
-  const dailyFloor = A ? A.floors.daily : 0
-  const dailyPct = A ? A.rules.daily * 100 : 4
-  const dailyUsed = A ? Math.max(0, Math.min(1, (A.dayStartBalance - equity) / (A.size * A.rules.daily))) : 0
+  // Risk meter: the daily limit on older plans, otherwise the 20% trailing drawdown (current plans have no daily limit).
+  const hasDaily = Boolean(A?.rules?.daily)
+  const riskLabel = hasDaily ? 'Daily loss' : 'Drawdown'
+  const dailyFloor = A ? (hasDaily ? A.floors.daily : Math.max(A.floors.max, Math.max(A.highWater || 0, A.size, equity) - A.size * A.rules.maxLoss)) : 0
+  const dailyPct = A ? (hasDaily ? A.rules.daily : A.rules.maxLoss) * 100 : 20
+  const dailyUsed = A ? Math.max(0, Math.min(1, hasDaily ? (A.dayStartBalance - equity) / (A.size * A.rules.daily) : (Math.max(A.highWater || 0, A.size, equity) - equity) / (A.size * A.rules.maxLoss))) : 0
   const tradable = acct?.status === 'active'
 
   const act = async (fn, okMsg) => {
@@ -365,7 +368,7 @@ export default function CryptoTerminal() {
   const slPct = sl ? ((+sl - execPx) / execPx) * 100 * (long ? 1 : -1) * lev : null
   const slLoss = sl ? Math.abs(qty * (+sl - execPx) * RATE) : null
   const dailyRoom = Math.max(0, equity - dailyFloor)
-  const blocked = !acct ? 'No crypto account' : !tradable ? `Account ${acct.status}` : busy ? 'Sending' : margin <= 0 ? 'Enter a size' : margin > available && !reduce ? 'Not enough margin' : slLoss && slLoss > dailyRoom ? 'Stop loss would break your daily limit' : (type !== 'market' && !(+px)) ? 'Enter a price' : null
+  const blocked = !acct ? 'No crypto account' : !tradable ? `Account ${acct.status}` : busy ? 'Sending' : margin <= 0 ? 'Enter a size' : margin > available && !reduce ? 'Not enough margin' : slLoss && slLoss > dailyRoom ? `Stop loss would break your ${hasDaily ? 'daily limit' : 'drawdown floor'}` : (type !== 'market' && !(+px)) ? 'Enter a price' : null
 
   const submit = async () => {
     if (blocked) return flash(blocked, 'bad')
@@ -417,7 +420,7 @@ export default function CryptoTerminal() {
         {[['Balance', naira(Math.round(balance))], ['Equity', naira(Math.round(equity))], ['Unrealised', signedNaira(totalU), totalU >= 0 ? 'text-[#4ade80]' : 'text-[#f87171]'], ['Available', naira(Math.round(available))]].map(([k, v, c]) => (
           <span key={k}><span className="text-white/40">{k} </span><span className={`num font-bold ${c || ''}`}>{v}</span></span>
         ))}
-        <span className="flex items-center gap-2"><span className="text-white/40">Daily loss</span><span className="h-1.5 w-24 overflow-hidden rounded-full bg-white/10"><span className="block h-full rounded-full bg-gradient-to-r from-amber-300 to-red-500" style={{ width: `${dailyUsed * 100}%` }} /></span><span className="num text-white/60">{(dailyUsed * dailyPct).toFixed(2)}% of {dailyPct}%</span></span>
+        <span className="flex items-center gap-2"><span className="text-white/40">{riskLabel}</span><span className="h-1.5 w-24 overflow-hidden rounded-full bg-white/10"><span className="block h-full rounded-full bg-gradient-to-r from-amber-300 to-red-500" style={{ width: `${dailyUsed * 100}%` }} /></span><span className="num text-white/60">{(dailyUsed * dailyPct).toFixed(2)}% of {dailyPct}%</span></span>
       </div>
 
       {/* market header */}
@@ -514,7 +517,7 @@ export default function CryptoTerminal() {
             )}
           </AnimatePresence>
           <div className="space-y-1.5 rounded-xl bg-white/[.03] p-3 text-[12px]">
-            {[['Order value', naira(Math.round(notional))], ['Size', `${qty ? qty.toFixed(dec(execPx) > 2 ? 2 : 5) : '0'} ${sym}`], ['Est. liquidation', fp(estLiq)], ['Fee', naira(Math.round(fee))], ['Daily loss room', naira(Math.round(dailyRoom))]].map(([k, v]) => (
+            {[['Order value', naira(Math.round(notional))], ['Size', `${qty ? qty.toFixed(dec(execPx) > 2 ? 2 : 5) : '0'} ${sym}`], ['Est. liquidation', fp(estLiq)], ['Fee', naira(Math.round(fee))], [hasDaily ? 'Daily loss room' : 'Room to floor', naira(Math.round(dailyRoom))]].map(([k, v]) => (
               <div key={k} className="flex justify-between"><span className="text-white/40">{k}</span><span className="num">{v}</span></div>
             ))}
           </div>

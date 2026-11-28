@@ -333,7 +333,7 @@ export function SettingsPage() {
         {tab === 'payout' && <PayoutMethods />}
         {tab === 'alerts' && (
           <div className="divide-y divide-line">
-            {[['risk', 'Risk alerts', 'When you reach 70% of daily loss, or a limit is hit'], ['phase', 'Phase results', 'When you pass a phase or get funded'], ['payout', 'Payout updates', 'Requests, approvals and transfers'], ['news', 'Product news', 'New plans, promotions and competitions']].map(([k, t, d]) => (
+            {[['risk', 'Risk alerts', 'When you get close to your drawdown floor, or it is hit'], ['phase', 'Phase results', 'When you pass a phase or get funded'], ['payout', 'Payout updates', 'Requests, approvals and transfers'], ['news', 'Product news', 'New plans, promotions and competitions']].map(([k, t, d]) => (
               <div key={k} className="flex items-center justify-between gap-4 py-4"><div><div className="font-bold">{t}</div><div className="text-[13px] text-ink-3">{d}</div></div><Toggle on={alerts[k] !== false && (k !== 'news' || alerts.news)} onChange={(v) => setAlert(k, v)} /></div>
             ))}
             <div className="flex items-center justify-between gap-4 py-4"><div><div className="font-bold">Show me on the leaderboard</div><div className="text-[13px] text-ink-3">Uses your display name and country flag</div></div><Toggle on={user.settings?.showOnLeaderboard !== false} onChange={setBoard} /></div>

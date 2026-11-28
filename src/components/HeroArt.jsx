@@ -67,8 +67,8 @@ export default function HeroArt() {
           <motion.circle cx={PTS.at(-1)[0] - 3} cy={PTS.at(-1)[1]} r="5" fill="#C8F542" stroke="#077842" strokeWidth="2.5" initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ delay: 2.1, type: 'spring' }} />
         </svg>
         <div className="mt-4 grid grid-cols-2 gap-4 border-t border-line pt-4">
-          <Bar label="Daily loss" used={1.2} limit={5} delay={0.8} />
-          <Bar label="Max loss" used={2.1} limit={10} delay={1} />
+          <Bar label="Trailing drawdown" used={3.4} limit={20} delay={0.8} />
+          <Bar label="Profit target" used={6.2} limit={10} tone="lime" delay={1} />
         </div>
       </motion.div>
 

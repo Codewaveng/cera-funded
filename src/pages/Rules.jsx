@@ -5,23 +5,23 @@ import { Reveal, Stagger, item } from '../components/motion'
 import { CtaBand } from '../components/sections'
 
 const CORE = [
-  ['Daily loss limit', 'Your equity may not fall below the day’s starting balance minus the daily limit (5% on 2 Step, 4% on 1 Step, 3% on Instant). The day resets at 00:00 WAT (Lagos time). Floating losses count.'],
-  ['Max loss', '2 Step uses a static 10% from the starting balance. 1 Step and Instant use a 6% trailing limit that follows your highest closed balance until it reaches the starting balance, then locks.'],
-  ['Profit target', 'Closed profit must reach the target: 8% in Phase 1 and 5% in Phase 2 on 2 Step, 10% on 1 Step. Instant has no target.'],
-  ['Minimum trading days', 'Trade on at least 3 separate days per phase. A trading day is any day you open a position.'],
-  ['Inactivity', 'Place at least one trade every 30 days or the account is closed as inactive.'],
-  ['Consistency (Instant only)', 'Your best single day may not exceed 20% of total profit at payout time. If it does, keep trading until it is under 20%.'],
+  ['20% trailing drawdown (the one main rule)', 'Every account, evaluation and funded, has one hard rule. The floor starts at 80% of your starting balance and follows your highest equity (floating P&L included) upwards, always 20% of the starting balance below it. It never moves down and never stops. If equity touches or falls below the floor, the account closes immediately.'],
+  ['Profit target', '2 Step: 10% in Phase 1, then 8% in Phase 2. 1 Step: 10%. Instant: no target, you are funded from day one.'],
+  ['No other limits', 'No daily loss limit. No time limit. No minimum trading days. No consistency rule. No inactivity rule.'],
+  ['Payouts', 'First payout 14 calendar days after funding, once you are 10% in profit. Then on demand, every 7 days. Split 80%, rising to 90% after 3 successful payouts. Minimum payout ₦5,000. KYC before your first payout.'],
+  ['Maximum allocation', 'Up to ₦10,000,000 combined starting balance across all your live accounts.'],
+  ['Account failure and bans', 'A drawdown breach closes the account immediately; there are no free resets. Serious violations (below) mean a permanent ban and forfeiture of any pending profits.'],
 ]
 
-const ALLOWED = ['News trading (2 Step, 1 Step)', 'Holding overnight and over weekends', 'Expert advisors you own or license', 'Trading crypto 24/7', 'Hedging within a single account', 'Scalping with holds over 60 seconds']
-const BANNED = ['Latency or tick arbitrage', 'Hedging across accounts or firms', 'Copy trading other traders’ accounts', 'Account sharing or third party passing', 'Exploiting platform errors or off market prices', 'Gap grabbing high impact news with max lot']
+const ALLOWED = ['Scalping, including aggressive scalping', 'News trading', 'Expert advisors (EAs)', 'Holding overnight and over weekends', 'Crypto trading 24/7', 'Any normal trading style']
+const BANNED = ['Multiple identities or multi-accounting (one person, one identity)', 'Account passing or sharing, either way', 'Latency arbitrage or HFT exploitation', 'Intentional extreme gambling: martingale or all-in to pass or blow accounts', 'Exploiting platform errors, price feed gaps or glitches', 'Coordinated abuse across multiple accounts']
 
 export default function Rules() {
   return (
     <>
       <PageHero eyebrow="Trading rules" title="The rules, without the fine print." sub="Everything that can end an account is on this page. Your dashboard shows every limit live, so you always know your room." />
       <section className="wrap py-20 sm:py-24">
-        <SectionHead eyebrow="Core objectives" title="Six rules that matter." />
+        <SectionHead eyebrow="Core rules" title="One main rule. Everything else is freedom." />
         <Stagger className="mt-12 grid gap-4 md:grid-cols-2">
           {CORE.map(([t, b], i) => (
             <motion.div key={t} variants={item} className="card p-6">
@@ -37,17 +37,18 @@ export default function Rules() {
 
       <section className="bg-mist/60 py-20 sm:py-24">
         <div className="wrap">
-          <SectionHead eyebrow="Daily loss, visualised" title="How the daily limit is measured." sub="Example: 2 Step ₦5M account. You start the day at ₦5,200,000 balance." />
+          <SectionHead eyebrow="Trailing drawdown, visualised" title="How the floor follows you." sub="Example: ₦1,000,000 account. The floor is always ₦200,000 (20%) below your highest equity, and it only moves up." />
           <Reveal delay={0.1} className="card mt-10 p-6 sm:p-8">
             <div className="grid gap-6 sm:grid-cols-3">
-              {[['Start of day balance', '₦5,200,000', 'text-ink'], ['Daily limit (5% of initial)', '₦250,000', 'text-red-500'], ['Equity floor today', '₦4,950,000', 'text-brand-600']].map(([l, v, c]) => (
+              {[['Day one floor', '₦800,000', 'text-red-500'], ['Highest equity reached', '₦1,150,000', 'text-ink'], ['Floor now (never goes back down)', '₦950,000', 'text-brand-600']].map(([l, v, c]) => (
                 <div key={l}><div className="text-[13px] text-ink-4">{l}</div><div className={`num mt-1 text-[28px] font-semibold ${c}`}>{v}</div></div>
               ))}
             </div>
             <div className="relative mt-8 h-3 rounded-full bg-gradient-to-r from-red-400 via-amber-300 to-brand-400">
-              <motion.div initial={{ left: '90%' }} whileInView={{ left: '62%' }} viewport={{ once: true }} transition={{ duration: 1.4, ease: [0.22, 1, 0.36, 1] }} className="absolute -top-2 h-7 w-1.5 rounded-full bg-ink" />
+              <motion.div initial={{ left: '30%' }} whileInView={{ left: '62%' }} viewport={{ once: true }} transition={{ duration: 1.4, ease: [0.22, 1, 0.36, 1] }} className="absolute -top-2 h-7 w-1.5 rounded-full bg-ink" />
             </div>
-            <div className="mt-3 flex justify-between text-[12.5px] text-ink-4"><span>₦4.95M floor</span><span>Equity now ₦5.1M</span><span>₦5.2M</span></div>
+            <div className="mt-3 flex justify-between text-[12.5px] text-ink-4"><span>₦950K floor</span><span>Equity now ₦1.08M</span><span>₦1.15M peak</span></div>
+            <p className="mt-5 text-[13.5px] text-ink-3">Floating profit counts: if an open trade lifts equity to a new high, the floor moves up with it, even before you close. Losing trades never pull the floor down.</p>
           </Reveal>
         </div>
       </section>
@@ -68,8 +69,8 @@ export default function Rules() {
           <div className="flex gap-4">
             <AlertTriangle className="shrink-0 text-amber-600" />
             <div>
-              <h3 className="text-lg font-semibold">Scaling plan</h3>
-              <p className="mt-2 text-[15px] leading-7 text-ink-2">Reach 10% net profit across three consecutive payout cycles, with at least two payouts processed, and your balance grows by 25%. Your split rises to 90% on the first scale. Maximum combined funded capital is ₦50M per trader.</p>
+              <h3 className="text-lg font-semibold">Good to know</h3>
+              <p className="mt-2 text-[15px] leading-7 text-ink-2">All accounts are simulated. Cera Funded is not a broker and does not accept deposits for trading. Selected funded traders may be invited to trade live capital. We may update these rules with notice; Nigerian law governs our terms.</p>
             </div>
           </div>
         </Reveal>
