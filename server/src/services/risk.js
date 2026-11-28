@@ -13,7 +13,8 @@ export function floors(a) {
   const daily = r.daily ? a.dayStartBalance - a.size * r.daily : null
   const max = r.maxLossType === 'trailing-equity' ? Math.max(a.highWater, a.size) - a.size * r.maxLoss
     : r.maxLossType === 'trailing' ? Math.min(a.highWater - a.size * r.maxLoss, a.size) : a.size * (1 - r.maxLoss)
-  return { daily, max, target: r.target ? a.size * (1 + r.target) : null }
+  // rounded to the kobo: 50,000 x 1.1 is 55,000.000000000004 in floating point, so exactly +10% would not pass
+  return { daily, max, target: r.target ? Math.round(a.size * (1 + r.target) * 100) / 100 : null }
 }
 
 const PREF = { risk: 'risk', phase: 'phase', payout: 'payout' }
@@ -80,7 +81,7 @@ export async function evaluate(acctId, { equity, balance, hasOpen = false, close
   }
 
   const enoughDays = (a.tradingDays?.length || 0) >= (a.rules.minDays || 0)
-  if (f.target && !hasOpen && a.balance >= f.target && enoughDays) {
+  if (f.target && !hasOpen && a.balance + 0.005 >= f.target && enoughDays) {
     event = await advancePhase(a, now)
   }
 
