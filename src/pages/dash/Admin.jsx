@@ -151,6 +151,28 @@ function Users() {
   return <Panel title={`Users (${list.length})`} pad={false}><Table head={['Name', 'Role', 'Joined', 'KYC', '']} rows={rows} empty={u.loading ? 'Loading…' : 'No users.'} /></Panel>
 }
 
+// The IP address PayKassa sees when this server calls it, for PayKassa's "List of allowed IP addresses".
+function OutboundIp({ onCopy }) {
+  const o = useLoad('/admin/settings/outbound-ip')
+  const ips = o.data?.ips || []
+  const line = ips.join(';')
+  return (
+    <Panel title="Server IP for PayKassa's allowed-IP list" action={<button onClick={o.reload} className="btn btn-sm btn-ghost"><RefreshCw size={14} />Check again</button>}>
+      {o.loading ? 'Checking…' : !ips.length ? <span className="text-red-700">Could not detect the server's IP right now. Try again in a minute.</span> : (
+        <div className="space-y-3">
+          <div className="flex items-center gap-2 rounded-xl bg-mist px-3 py-2">
+            <div className="min-w-0 flex-1"><div className="text-[11.5px] text-ink-4">Paste into "List of allowed IP addresses"</div><div className="truncate font-mono text-[14px] font-bold">{line}</div></div>
+            <button onClick={() => navigator.clipboard?.writeText(line).then(() => onCopy('IP copied'))} className="btn btn-sm btn-ghost">Copy</button>
+          </div>
+          <p className="text-[12.5px] leading-relaxed text-ink-4">
+            {o.data?.onRender ? 'Render can send traffic from a few addresses in its region, and they can change. If a buyer ever sees "Could not start the crypto payment", press Check again: a new IP here means it must be added to PayKassa too (separate them with ;). Leaving PayKassa\'s list empty avoids this entirely.' : 'This is the IP of the computer running this server right now, not the live Render server. Open this page on the live site to get the right IP.'}
+          </p>
+        </div>
+      )}
+    </Panel>
+  )
+}
+
 function Payments() {
   const s = useLoad('/admin/settings/payments')
   const [form, setForm] = useState(null)
@@ -207,6 +229,7 @@ function Payments() {
         </div>
         <p className="mt-3 text-[12.5px] text-ink-4">Leave PayKassa's "Transaction Notification URL" empty.</p>
       </Panel>
+      <OutboundIp onCopy={(t) => setMsg({ ok: true, t })} />
     </div>
   )
 }

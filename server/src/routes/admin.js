@@ -86,6 +86,16 @@ r.post('/payouts/:ref/:action', h(async (req, res) => {
 
 /* ---------- Payments: free-checkout switch and PayKassa keys ---------- */
 r.get('/settings/payments', h(async (req, res) => res.json(paymentSettingsView())))
+// The public IP this server uses for outgoing calls (what PayKassa sees), for PayKassa's "allowed IP addresses".
+r.get('/settings/outbound-ip', h(async (req, res) => {
+  const ask = async (url, pick) => { try { const r = await fetch(url, { signal: AbortSignal.timeout(6000) }); return pick(await r.text()) } catch { return null } }
+  const ips = [...new Set((await Promise.all([
+    ask('https://api.ipify.org?format=json', (t) => JSON.parse(t).ip),
+    ask('https://api64.ipify.org?format=json', (t) => JSON.parse(t).ip),
+    ask('https://icanhazip.com', (t) => t.trim()),
+  ])).filter((ip) => ip && /^[0-9a-f.:]+$/i.test(ip)))]
+  res.json({ ips, onRender: Boolean(process.env.RENDER), checkedAt: new Date() })
+}))
 r.put('/settings/payments', h(async (req, res) => {
   const d = parse(z.object({
     freeCheckout: z.boolean().nullable().optional(), sciId: z.string().max(100).optional(), sciKey: z.string().max(300).optional(),
