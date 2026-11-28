@@ -69,7 +69,10 @@ const PurchaseSchema = new Schema({
   promoCode: String,
   total: { type: Number, required: true },
   currency: { type: String, default: 'NGN' },
-  provider: { type: String, enum: ['paystack', 'dev'], required: true },
+  provider: { type: String, enum: ['paystack', 'paykassa', 'dev'], required: true },
+  // PayKassa: what the buyer pays in crypto, and PayKassa's confirmation details
+  payCoin: String, payCurrency: String, payAmount: Number,
+  payTx: { transaction: String, hash: String, amount: Number, currency: String, system: String, partial: String, at: Date },
   test: { type: Boolean, default: false }, // admin test purchase: nothing charged, excluded from revenue
   reference: { type: String, unique: true, required: true },
   status: { type: String, enum: ['pending', 'paid', 'failed'], default: 'pending', index: true },

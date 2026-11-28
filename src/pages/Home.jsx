@@ -106,7 +106,6 @@ function Hero() {
 function PlatformStrip() {
   const items = [
     <img key="mt5" src="/brand/partners/metatrader5.svg" alt="MetaTrader 5" className="h-7 w-auto" />,
-    <img key="ct" src="/brand/partners/ctrader-logo-dark.svg" alt="cTrader" className="h-9 w-auto" />,
     <img key="hl" src="/brand/partners/hyperliquid-logo-dark.svg" alt="Hyperliquid" className="h-6 w-auto" />,
     ...MARKETS.crypto.slice(0, 6).map(([s, c]) => <span key={s} className="flex items-center gap-2 text-[15px] font-bold text-ink-2"><Coin sym={c} size={26} />{s}</span>),
     ...MARKETS.forex.slice(0, 4).map(([s, f]) => <span key={s} className="flex items-center gap-2 text-[15px] font-bold text-ink-2"><Pair flags={f} size={22} />{s}</span>),
@@ -199,7 +198,6 @@ function TwoMarkets() {
             <div className="my-6 h-[200px]"><CandleArt /></div>
             <div className="flex flex-wrap items-center gap-3">
               <span className="flex items-center rounded-full bg-white px-3 py-1.5"><img src="/brand/partners/metatrader5.svg" alt="MetaTrader 5" className="h-5" /></span>
-              <span className="flex items-center rounded-full bg-white px-3 py-1"><img src="/brand/partners/ctrader-logo-dark.svg" alt="cTrader" className="h-6" /></span>
               <span className="text-[13px] text-dim">40+ pairs · XAUUSD · NAS100 · 1:100</span>
             </div>
           </Reveal>
@@ -311,11 +309,10 @@ function Why() {
           <motion.div variants={item} className="rounded-[28px] border border-line bg-mist p-8 lg:col-span-2">
             <div className="flex items-center gap-3">
               <span className="grid h-14 w-14 place-items-center rounded-2xl bg-white shadow-card"><img src="/brand/partners/metatrader5-sign.svg" alt="" className="h-8 w-8" /></span>
-              <span className="grid h-14 w-14 place-items-center rounded-2xl bg-white shadow-card"><img src="/brand/partners/ctrader-icon.svg" alt="" className="h-8 w-8" /></span>
               <span className="grid h-14 w-14 place-items-center rounded-2xl bg-night shadow-card"><img src="/brand/partners/hyperliquid-mark.svg" alt="" className="h-8 w-8" /></span>
             </div>
             <h3 className="mt-6 text-[22px] font-black tracking-tight">Trade where you already trade</h3>
-            <p className="mt-2 text-[15px] text-ink-3">MT5 or cTrader for forex. Hyperliquid for crypto perps. No new terminal to learn.</p>
+            <p className="mt-2 text-[15px] text-ink-3">MetaTrader 5 for forex. Hyperliquid for crypto perps. No new terminal to learn.</p>
           </motion.div>
           <motion.div variants={item} className="rounded-[28px] border border-line bg-mist p-8 lg:col-span-2">
             <div className="space-y-2">
@@ -344,7 +341,7 @@ function Why() {
 function Steps() {
   const steps = [
     [Zap, 'Pick and pay', 'Choose forex or crypto, a model and a naira size. Pay by card, transfer or USDT. Login lands in minutes.'],
-    [Clock3, 'Pass on your clock', 'Hit the target on MT5, cTrader or Hyperliquid. No time limit. News, weekends and bots allowed.'],
+    [Clock3, 'Pass on your clock', 'Hit the target on MT5 or Hyperliquid. No time limit. News, weekends and bots allowed.'],
     [Wallet, 'Get paid', 'Request a payout every 14 days. Reviewed in under 24 hours, sent to your bank with a certificate.'],
   ]
   return (

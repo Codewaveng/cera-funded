@@ -1,4 +1,4 @@
-// Challenge catalogue: two markets (Forex on MT5/cTrader, Crypto perps on Hyperliquid),
+// Challenge catalogue: two markets (Forex on MT5, Crypto perps on Hyperliquid),
 // three models each, naira-denominated sizes. Prices and rules are a proposal; confirm before launch.
 export const SIZES = [200000, 500000, 1000000, 2500000, 5000000, 10000000]
 export const MAX_ALLOCATION = 50000000
@@ -52,7 +52,7 @@ const cryptoModels = {
 }
 
 export const MARKET_INFO = {
-  forex: { key: 'forex', name: 'Forex', title: 'Forex & gold', venue: 'MT5 or cTrader', platforms: ['MT5', 'cTrader'], hours: '24/5', instruments: '40+ FX pairs, gold, silver and indices', blurb: 'Trade majors, minors, gold and indices on MetaTrader 5 or cTrader with raw spreads.' },
+  forex: { key: 'forex', name: 'Forex', title: 'Forex & gold', venue: 'MT5', platforms: ['MT5'], hours: '24/5', instruments: '40+ FX pairs, gold, silver and indices', blurb: 'Trade majors, minors, gold and indices on MetaTrader 5.' },
   crypto: { key: 'crypto', name: 'Crypto', title: 'Crypto perps', venue: 'Hyperliquid', platforms: ['Hyperliquid'], hours: '24/7', instruments: 'BTC, ETH, SOL, HYPE and 100+ perps', blurb: 'Trade perpetual futures on Hyperliquid, the fastest onchain order book. Real depth, real funding, 24/7.' },
 }
 

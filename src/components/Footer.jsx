@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import Logo from './Logo'
-import { MT5, CTrader, PayBadges } from './Icons'
+import { MT5, PayBadges } from './Icons'
 
 const COLS = [
   ['Trade', [['Challenges', '/challenges'], ['Trading rules', '/rules'], ['Payouts', '/payouts'], ['Leaderboard', '/leaderboard']]],
@@ -48,7 +48,6 @@ export default function Footer() {
           <div className="flex flex-wrap items-center gap-5">
             <span className="text-[12px] font-medium uppercase tracking-[0.08em] text-white/40">Platforms</span>
             <MT5 white className="h-6" />
-            <CTrader dark className="h-6" />
           </div>
           <PayBadges dark />
         </div>

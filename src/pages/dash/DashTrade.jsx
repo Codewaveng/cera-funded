@@ -51,12 +51,12 @@ export function Terminal() {
         <CryptoTerminal />
       ) : (
         <div className="grid gap-5 lg:grid-cols-2">
-          {[['MetaTrader 5', '/brand/partners/metatrader5.svg', 'CeraFunded Server01', ['Windows', 'macOS', 'iOS', 'Android', 'Web']], ['cTrader', '/brand/partners/ctrader-logo-dark.svg', 'cera.ctrader.com', ['Windows', 'iOS', 'Android', 'Web']]].map(([n, logo, server, os]) => (
+          {[['MetaTrader 5', '/brand/partners/metatrader5.svg', 'Exness-MT5Trial', ['Windows', 'macOS', 'iOS', 'Android', 'Web']]].map(([n, logo, server, os]) => (
             <Panel key={n}>
               <img src={logo} alt={n} className="h-9 w-auto" />
               <div className="mt-5 grid grid-cols-2 gap-3 text-[13.5px]">
                 <div className="rounded-xl bg-mist p-3"><div className="text-[11.5px] text-ink-4">Server</div><div className="font-bold">{server}</div></div>
-                <div className="rounded-xl bg-mist p-3"><div className="text-[11.5px] text-ink-4">Login</div><div className="num font-bold">7208341</div></div>
+                <div className="rounded-xl bg-mist p-3"><div className="text-[11.5px] text-ink-4">Login</div><div className="font-bold">On your account page</div></div>
               </div>
               <div className="mt-4 flex flex-wrap gap-2">{os.map((o) => <span key={o} className="chip bg-white text-ink-3 ring-1 ring-line">{o}</span>)}</div>
               <div className="mt-5 flex gap-2">

@@ -1,18 +1,17 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Check, CreditCard, Landmark, Bitcoin, Lock, ArrowRight, ArrowLeft, PartyPopper, Tag } from 'lucide-react'
+import { Check, Lock, ArrowRight, ArrowLeft, PartyPopper, Tag, Loader2 } from 'lucide-react'
 import { DashTitle, Panel } from './DashLayout'
 import { Segmented } from '../../components/PlanPicker'
 import { Field } from '../../components/ui'
 import { MARKET_PLANS, MARKET_INFO, SIZES, fmtSize, fmtMoney } from '../../data/plans'
 import { Coin, Pair } from '../../components/Icons'
 import { PlatformIcon } from './Overview'
-import { post } from '../../lib/api'
+import { get, post } from '../../lib/api'
 import { useAuth, useApi } from '../../lib/auth'
 
 const PLAN_ORDER = ['two-step', 'one-step', 'instant']
-const METHODS = [['card', 'Card', CreditCard, 'Visa, Mastercard, Verve'], ['bank', 'Bank transfer', Landmark, 'Naira · instant confirmation'], ['crypto', 'Crypto', Bitcoin, 'USDT, USDC, BTC, ETH']]
 
 function Steps({ step }) {
   return (
@@ -39,7 +38,6 @@ export default function NewChallenge() {
   const [plan, setPlan] = useState(PLANS[params.get('plan')] ? params.get('plan') : 'two-step')
   const [size, setSize] = useState(SIZES.includes(+params.get('size')) ? +params.get('size') : 1000000)
   const [platform, setPlatform] = useState(PLATFORMS[0])
-  const [method, setMethod] = useState('card')
   const [code, setCode] = useState('CERA20')
   const [applied, setApplied] = useState(true)
   const [step, setStep] = useState(0)
@@ -52,11 +50,35 @@ export default function NewChallenge() {
   const free = !!av?.freeCheckout
   const soldOut = (s) => market === 'forex' && !!av && !(av.forex?.[s] > 0)
   const blocked = soldOut(size)
+  const crypto = av?.payment === 'paykassa' && !free
+  const [coin, setCoin] = useState('usdt_trc20')
+  // After paying on PayKassa the buyer comes back here with ?paid=1; we wait for PayKassa's confirmation.
+  const [waitRef, setWaitRef] = useState(() => { try { return params.get('paid') ? sessionStorage.getItem('cera_pending_ref') : null } catch { return null } })
+  const [waitNote, setWaitNote] = useState('')
+  useEffect(() => {
+    if (!waitRef) return
+    let stop = false, tries = 0
+    const tick = async () => {
+      if (stop) return
+      try {
+        const r = await get(`/checkout/${waitRef}`)
+        if (r.purchase?.status === 'paid') { try { sessionStorage.removeItem('cera_pending_ref') } catch {} setCreated(r.account); setWaitRef(null); setStep(2); return }
+        if (r.purchase?.status === 'failed') { setWaitNote('This payment did not go through. Nothing was created; you can try again.'); return }
+      } catch (e) { setWaitNote(e.message) }
+      if (++tries > 240) { setWaitNote('Still waiting after 20 minutes. If you paid, it will confirm on its own; check your accounts page later or contact support with your order reference.'); return }
+      setTimeout(tick, 5000)
+    }
+    tick()
+    return () => { stop = true }
+  }, [waitRef])
+  const goPay = (url) => { // PayKassa's own module opens its payment page with a POST form
+    const f = document.createElement('form'); f.method = 'POST'; f.action = url; document.body.appendChild(f); f.submit()
+  }
   const pay = async (test = false) => {
     setPaying(true); setPayErr('')
     try {
-      const r = await post('/checkout', { market, model: plan, size, platform, promoCode: applied ? code : undefined, ...(test ? { test: true } : {}) })
-      if (r.payUrl) { window.location.href = r.payUrl; return }
+      const r = await post('/checkout', { market, model: plan, size, platform, promoCode: applied ? code : undefined, ...(test ? { test: true } : {}), ...(crypto ? { coin } : {}) })
+      if (r.payUrl) { try { sessionStorage.setItem('cera_pending_ref', r.purchase.reference) } catch {} goPay(r.payUrl); return }
       const done = await post(`/checkout/${r.purchase.reference}/dev-confirm`)
       setCreated(done.account)
       setStep(2)
@@ -71,8 +93,17 @@ export default function NewChallenge() {
   return (
     <>
       <DashTitle title="New challenge" sub="Configure your account, pay, and get your login in minutes." />
-      <Steps step={step} />
-      <div className="grid gap-6 xl:grid-cols-[1.5fr_1fr]">
+      <Steps step={waitRef ? 1 : step} />
+      {waitRef && (
+        <div className="card mx-auto flex max-w-xl flex-col items-center p-10 text-center">
+          {!waitNote && <Loader2 size={34} className="animate-spin text-brand-600" />}
+          <h2 className="mt-5 text-xl font-semibold">{waitNote ? 'Payment update' : 'Confirming your payment'}</h2>
+          <p className="mt-2 text-[14.5px] text-ink-3">{waitNote || 'We are waiting for PayKassa to confirm your crypto payment on the blockchain. This usually takes a few minutes. You can keep this page open; your challenge appears the moment it confirms.'}</p>
+          <div className="num mt-4 text-[12.5px] text-ink-4">Order {waitRef}</div>
+          {waitNote && <button onClick={() => { try { sessionStorage.removeItem('cera_pending_ref') } catch {} setWaitRef(null); setWaitNote('') }} className="btn btn-md btn-ghost mt-5">Start a new order</button>}
+        </div>
+      )}
+      {!waitRef && <div className="grid gap-6 xl:grid-cols-[1.5fr_1fr]">
         <AnimatePresence mode="wait">
           {step === 0 && (
             <motion.div key="cfg" initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 10 }} className="space-y-6">
@@ -126,23 +157,27 @@ export default function NewChallenge() {
                   <Field label="City"><input className="input" defaultValue="Lagos" /></Field>
                 </div>
               </Panel>
-              <Panel title="Payment method" action={<span className="text-[12.5px] text-ink-4">Charged in naira</span>}>
-                <div className="grid gap-3 sm:grid-cols-3">
-                  {METHODS.map(([k, l, I, d]) => (
-                    <button key={k} onClick={() => setMethod(k)} className={`rounded-2xl border p-4 text-left transition ${method === k ? 'border-brand-500 bg-brand-50 ring-4 ring-brand-500/10' : 'border-line hover:border-ink/20'}`}>
-                      <I size={20} className={method === k ? 'text-brand-600' : 'text-ink-3'} />
-                      <div className="mt-3 font-semibold">{l}</div>
-                      <div className="text-[12.5px] text-ink-4">{d}</div>
-                    </button>
-                  ))}
-                </div>
-                <div className="mt-5 rounded-xl border border-dashed border-line bg-mist/60 p-4 text-[13.5px] leading-relaxed text-ink-3">
-                  {method === 'card' && 'You’ll enter card details on our payment partner’s secure page. Cera Funded never sees or stores your card number.'}
-                  {method === 'bank' && `You’ll get a one time naira account number for ${fmtMoney(total)}. Your challenge starts as soon as the transfer lands.`}
-                  {method === 'crypto' && 'You’ll get a wallet address and QR code. Payments confirm after 1 network confirmation.'}
-                  {free && <div className="mt-2 text-[12px] font-semibold text-brand-600">Launch period: challenges are free, so nothing will be charged.</div>}
-                </div>
-              </Panel>
+              {crypto ? (
+                <Panel title="Pay with crypto" action={<span className="text-[12.5px] text-ink-4">via PayKassa</span>}>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {(av?.coins || []).map((c) => (
+                      <button key={c.key} onClick={() => setCoin(c.key)} className={`flex items-center gap-3 rounded-2xl border p-3.5 text-left transition ${coin === c.key ? 'border-brand-500 bg-brand-50 ring-4 ring-brand-500/10' : 'border-line hover:border-ink/20'}`}>
+                        <Coin sym={c.key.startsWith('usdc') ? 'usdc' : 'usdt'} size={28} />
+                        <span><span className="block text-[14px] font-semibold">{c.label}</span>{c.note && <span className="block text-[12px] text-ink-4">{c.note}</span>}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <div className="mt-5 rounded-xl border border-dashed border-line bg-mist/60 p-4 text-[13.5px] leading-relaxed text-ink-3">
+                    You pay <b className="text-ink">${(Math.ceil((total / (av?.usdNgn || 1550)) * 100) / 100).toFixed(2)}</b> ({fmtMoney(total)} at ₦{av?.usdNgn || 1550}/$) on PayKassa’s secure page. Send the exact amount on the network you picked. Your challenge is created automatically once the payment confirms, usually within a few minutes.
+                  </div>
+                </Panel>
+              ) : (
+                <Panel title="Payment">
+                  <div className="rounded-xl border border-dashed border-line bg-mist/60 p-4 text-[13.5px] leading-relaxed text-ink-3">
+                    {free ? <span className="font-semibold text-brand-600">Launch period: challenges are free, so nothing will be charged.</span> : 'Payments open soon. Please check back shortly.'}
+                  </div>
+                </Panel>
+              )}
             </motion.div>
           )}
           {step === 2 && (
@@ -189,7 +224,7 @@ export default function NewChallenge() {
                   <>
                     <label className="mt-5 flex items-start gap-2 text-[12.5px] text-ink-3"><input type="checkbox" defaultChecked className="mt-0.5 accent-brand-500" />I agree to the Terms and Refund Policy and understand all accounts are simulated.</label>
                     {payErr && <div className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-[13px] text-red-700">{payErr}</div>}
-                    <button disabled={paying || blocked} onClick={() => pay(false)} className="btn btn-lg btn-primary mt-4 w-full"><Lock size={16} />{paying ? 'Processing' : blocked ? 'Sold out' : free ? 'Get my challenge free' : `Pay ${fmtMoney(total)}`}</button>
+                    <button disabled={paying || blocked || (!free && !crypto && av?.payment === 'none')} onClick={() => pay(false)} className="btn btn-lg btn-primary mt-4 w-full"><Lock size={16} />{paying ? 'Processing' : blocked ? 'Sold out' : free ? 'Get my challenge free' : crypto ? `Pay $${(Math.ceil((total / (av?.usdNgn || 1550)) * 100) / 100).toFixed(2)} with crypto` : `Pay ${fmtMoney(total)}`}</button>
                     {isAdmin && !free && (
                       <button disabled={paying} onClick={() => pay(true)} className="btn btn-md btn-ghost mt-2 w-full border border-dashed border-amber-400 text-amber-700">
                         {paying ? 'Processing' : 'Admin test purchase · no payment'}
@@ -202,7 +237,7 @@ export default function NewChallenge() {
             </div>
           </div>
         )}
-      </div>
+      </div>}
     </>
   )
 }

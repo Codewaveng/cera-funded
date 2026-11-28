@@ -62,7 +62,7 @@ export function equitySeries(start, days, drift = 0.0032, vol = 0.009, seed = 7)
 export const ACCOUNTS = [
   { id: 'CF208341', market: 'forex', plan: '2 Step', phase: 'Funded', size: 5000000, status: 'active', platform: 'MT5', series: equitySeries(5000000, 42, 0.0024, 0.008, 11), target: null, daily: 5, maxLoss: 10, split: 85, created: 'Sep 18, 2026' },
   { id: 'CF219904', market: 'crypto', plan: '1 Step', phase: 'Evaluation', size: 2500000, status: 'active', platform: 'Hyperliquid', series: equitySeries(2500000, 21, 0.0029, 0.01, 3), target: 10, daily: 4, maxLoss: 7, split: 80, created: 'Oct 21, 2026' },
-  { id: 'CF201772', market: 'forex', plan: '2 Step', phase: 'Phase 2', size: 1000000, status: 'active', platform: 'cTrader', series: equitySeries(1000000, 16, 0.0016, 0.007, 5), target: 5, daily: 5, maxLoss: 10, split: 80, created: 'Oct 27, 2026' },
+  { id: 'CF201772', market: 'forex', plan: '2 Step', phase: 'Phase 2', size: 1000000, status: 'active', platform: 'MT5', series: equitySeries(1000000, 16, 0.0016, 0.007, 5), target: 5, daily: 5, maxLoss: 10, split: 80, created: 'Oct 27, 2026' },
   { id: 'CF226015', market: 'crypto', plan: '2 Step', phase: 'Phase 1', size: 5000000, status: 'active', platform: 'Hyperliquid', series: equitySeries(5000000, 9, 0.0041, 0.012, 21), target: 8, daily: 5, maxLoss: 10, split: 80, created: 'Nov 4, 2026' },
   { id: 'CF188120', market: 'crypto', plan: 'Instant', phase: 'Breached', size: 500000, status: 'breached', platform: 'Hyperliquid', series: equitySeries(500000, 12, -0.006, 0.012, 9), target: null, daily: 3, maxLoss: 6, split: 70, created: 'Aug 2, 2026' },
 ]

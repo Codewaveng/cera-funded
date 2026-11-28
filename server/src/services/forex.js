@@ -8,7 +8,7 @@
 //   bridge   our free Python bridge (bridge/mt5_bridge.py) driving an MT5 terminal. MT5_BRIDGE_URL
 //   metaapi  metaapi.cloud (paid). METAAPI_TOKEN
 //   mock     neither set: a gentle random walk so the whole flow can be tested locally
-import { TradingAccount, Mt5Slot, Fill } from '../models/index.js'
+import { TradingAccount, Mt5Slot, Fill, Purchase } from '../models/index.js'
 import { config } from '../config.js'
 import { bad } from '../lib/http.js'
 import { evaluate, notify } from './risk.js'
@@ -105,15 +105,17 @@ export async function recycleSlot(id) {
 // How many forex challenges of each size can still be sold right now: free demos at that balance,
 // minus accounts already bought and waiting for one. A size at 0 is sold out until more demos are added.
 export async function forexAvailability(sizes) {
-  const [slots, waiting] = await Promise.all([
+  const [slots, waiting, paying] = await Promise.all([
     Mt5Slot.find({ status: 'free' }).select('balanceUsd').lean(),
     TradingAccount.find({ market: 'forex', status: { $in: ['provisioning', 'awaiting_link'] } }).select('size').lean(),
+    // a crypto payment in progress holds its demo for an hour, so two buyers can't pay for the last one
+    Purchase.find({ market: 'forex', status: 'pending', provider: 'paykassa', createdAt: { $gte: new Date(Date.now() - 3600e3) } }).select('size').lean(),
   ])
   const out = {}
   for (const size of sizes) {
     const want = targetUsd(size)
     const free = slots.filter((s) => s.balanceUsd >= want * (1 - TOLERANCE) && s.balanceUsd <= want * (1 + TOLERANCE)).length
-    out[size] = Math.max(0, free - waiting.filter((w) => w.size === size).length)
+    out[size] = Math.max(0, free - waiting.filter((w) => w.size === size).length - paying.filter((x) => x.size === size).length)
   }
   return out
 }

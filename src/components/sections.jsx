@@ -7,7 +7,7 @@ import { PAYOUTS, TESTIMONIALS, MARKETS } from '../data/mock'
 import { naira } from '../data/plans'
 import Flag from './Flag'
 import { Mark } from './Logo'
-import { Coin, Pair, Metal, MT5, MT5Sign, CTrader, CTraderSign, Logo3P, PayBadges } from './Icons'
+import { Coin, Pair, Metal, MT5, MT5Sign, Logo3P, PayBadges } from './Icons'
 import { Segmented } from './PlanPicker'
 
 const TICK = [
@@ -152,7 +152,7 @@ export function Markets() {
 /* ---------- Platforms with official logos ---------- */
 const PLATFORMS = [
   { name: 'MetaTrader 5', logo: <MT5 className="h-8" />, sign: <MT5Sign size={44} />, desc: 'The industry standard. EAs, custom indicators and one-click trading on desktop, web and mobile.' },
-  { name: 'cTrader', logo: <CTrader className="h-8" />, sign: <CTraderSign size={44} />, desc: 'Depth of market, clean charting and fast fills. A favourite for scalpers and crypto traders.' },
+  { name: 'Hyperliquid', logo: <img src="/brand/partners/hyperliquid-logo-dark.svg" alt="Hyperliquid" className="h-7 w-auto" />, sign: <img src="/brand/partners/hyperliquid-mark.svg" alt="" width={44} height={44} className="rounded-xl bg-night p-1.5" />, desc: 'Crypto perpetuals on live Hyperliquid prices, right inside your Cera dashboard. BTC, ETH, SOL and more, 24/7.' },
   { name: 'Cera Web', logo: <span className="flex items-center gap-2 text-[22px] font-bold tracking-tight">cera <span className="font-normal text-brand-600">web</span></span>, sign: <Mark size={44} />, desc: 'Our own browser terminal with your naira risk limits drawn live on the chart. Nothing to install.' },
 ]
 

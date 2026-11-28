@@ -6,6 +6,7 @@ import { h, parse, bad, notFound, forbidden, auth, purchaseRef, payoutRef } from
 import { open } from '../lib/secret.js'
 import { quote, MARKET_INFO } from '../services/plans.js'
 import { paystackLive, paystackInit, paystackVerify, fulfil } from '../services/provisioning.js'
+import { paykassaLive, paykassaCreate, PAYKASSA_COINS, usdFor } from '../services/paykassa.js'
 import { accountState, placeOrder, closePosition, closeAll } from '../services/crypto.js'
 import { syncAccount, forexAvailability } from '../services/forex.js'
 import { floors, notify } from '../services/risk.js'
@@ -48,22 +49,37 @@ r.post('/me/kyc', h(async (req, res) => {
 }))
 
 /* ---------- checkout ---------- */
-const Checkout = z.object({ market: z.enum(['forex', 'crypto']), model: z.enum(['two-step', 'one-step', 'instant']), size: z.number().int(), platform: z.string().optional(), promoCode: z.string().optional(), test: z.boolean().optional() })
+const Checkout = z.object({ market: z.enum(['forex', 'crypto']), model: z.enum(['two-step', 'one-step', 'instant']), size: z.number().int(), platform: z.string().optional(), promoCode: z.string().optional(), test: z.boolean().optional(), coin: z.string().optional() })
 
 r.post('/checkout', h(async (req, res) => {
   const d = parse(Checkout, req.body)
   const q = quote(d)
   if (!q) throw bad('Unknown plan or size')
   if (d.market === 'crypto') d.platform = 'Hyperliquid'
-  else if (!MARKET_INFO.forex.platforms.includes(d.platform || 'MT5')) throw bad('Pick MT5 or cTrader')
+  else if (!MARKET_INFO.forex.platforms.includes(d.platform || 'MT5')) throw bad('Forex challenges run on MetaTrader 5')
   // A forex challenge needs a free Exness demo of the right size; sold-out sizes can't be bought.
   if (d.market === 'forex' && !((await forexAvailability([d.size]))[d.size] > 0)) throw bad('That account size is sold out right now. Pick another size or check back soon.')
   // Free during launch (FREE_CHECKOUT) for everyone; otherwise only an admin's test order skips payment.
   const test = config.freeCheckout || (Boolean(d.test) && req.user.role === 'admin')
   if (d.test && !test) throw forbidden('Test purchases are for admins only')
-  const p = await Purchase.create({ user: req.user._id, market: d.market, model: d.model, size: d.size, platform: d.platform || 'MT5', listPrice: q.listPrice, discount: q.discount, promoCode: q.promoCode, total: test ? 0 : q.total, test, provider: test || !paystackLive() ? 'dev' : 'paystack', reference: purchaseRef() })
-  if (!test && paystackLive()) return res.status(201).json({ purchase: p, payUrl: await paystackInit(p, req.user.email) })
-  if (!test && config.isProd) throw bad('Card payments are not switched on yet. Please check back soon.')
+  const base = { user: req.user._id, market: d.market, model: d.model, size: d.size, platform: d.platform || 'MT5', listPrice: q.listPrice, discount: q.discount, promoCode: q.promoCode, reference: purchaseRef() }
+  if (test) {
+    const p = await Purchase.create({ ...base, total: 0, test: true, provider: 'dev' })
+    return res.status(201).json({ purchase: p, devConfirm: `/api/checkout/${p.reference}/dev-confirm` })
+  }
+  // PayKassa: crypto (stablecoins), priced at the naira total converted at USD_NGN_RATE.
+  if (paykassaLive()) {
+    const coin = PAYKASSA_COINS[d.coin] ? d.coin : 'usdt_trc20'
+    const p = await Purchase.create({ ...base, total: q.total, provider: 'paykassa', payCoin: coin, payCurrency: PAYKASSA_COINS[coin].currency, payAmount: usdFor(q.total) })
+    try { return res.status(201).json({ purchase: p, payUrl: await paykassaCreate(p, coin) }) }
+    catch (e) { await Purchase.updateOne({ _id: p._id }, { $set: { status: 'failed' } }); console.error('[paykassa] create order', e.message); throw bad('Could not start the crypto payment. Please try again in a minute.') }
+  }
+  if (paystackLive()) {
+    const p = await Purchase.create({ ...base, total: q.total, provider: 'paystack' })
+    return res.status(201).json({ purchase: p, payUrl: await paystackInit(p, req.user.email) })
+  }
+  if (config.isProd) throw bad('Payments are not switched on yet. Please check back soon.')
+  const p = await Purchase.create({ ...base, total: q.total, provider: 'dev' })
   res.status(201).json({ purchase: p, devConfirm: `/api/checkout/${p.reference}/dev-confirm` })
 }))
 
@@ -72,7 +88,7 @@ r.post('/checkout/:ref/dev-confirm', h(async (req, res) => {
   const p = await Purchase.findOne({ reference: req.params.ref, user: req.user._id })
   if (!p) throw notFound()
   const freeOrder = p.test && p.total === 0 && (config.freeCheckout || req.user.role === 'admin')
-  if (!freeOrder && (config.isProd || paystackLive())) throw bad('Not available')
+  if (!freeOrder && (config.isProd || paystackLive() || paykassaLive())) throw bad('Not available')
   const done = await fulfil(p._id, p.total)
   res.json({ purchase: done, account: await TradingAccount.findById(done.account) })
 }))
@@ -80,11 +96,12 @@ r.post('/checkout/:ref/dev-confirm', h(async (req, res) => {
 r.get('/checkout/:ref', h(async (req, res) => {
   let p = await Purchase.findOne({ reference: req.params.ref, user: req.user._id })
   if (!p) throw notFound()
-  if (p.status === 'pending' && paystackLive()) {
+  if (p.status === 'pending' && p.provider === 'paystack' && paystackLive()) {
     const ok = await paystackVerify(p.reference)
     if (ok) p = await fulfil(p._id, ok.amount / 100)
   }
-  res.json({ purchase: p })
+  // PayKassa orders are confirmed by PayKassa's notification; the page just polls this until it is paid.
+  res.json({ purchase: p, account: p.account ? await TradingAccount.findById(p.account) : null })
 }))
 
 /* ---------- accounts ---------- */

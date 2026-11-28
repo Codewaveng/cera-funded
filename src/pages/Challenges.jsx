@@ -34,7 +34,7 @@ export default function Challenges() {
   const PLAN_ORDER = ORDER
   return (
     <>
-      <PageHero eyebrow="Challenges & pricing" title="One fee. Clear rules. Up to ₦10M." sub="Forex on MT5 and cTrader, crypto perps on Hyperliquid. Naira accounts from ₦200K to ₦10M, unlimited time, payouts to your Nigerian bank in under 24 hours." />
+      <PageHero eyebrow="Challenges & pricing" title="One fee. Clear rules. Up to ₦10M." sub="Forex on MetaTrader 5, crypto perps on Hyperliquid. Naira accounts from ₦200K to ₦10M, unlimited time, payouts to your Nigerian bank in under 24 hours." />
       <section className="bg-night py-12 sm:py-16"><div className="wrap"><Reveal><Configurator /></Reveal></div></section>
 
       <section className="bg-mist/60 py-20 sm:py-28">

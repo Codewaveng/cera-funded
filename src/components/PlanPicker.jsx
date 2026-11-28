@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { Check, ArrowRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { PLANS, PLAN_ORDER, SIZES, fmtSize, naira } from '../data/plans'
-import { Coin, Pair, MT5Sign, CTraderSign } from './Icons'
+import { Coin, Pair, MT5Sign } from './Icons'
 
 export function Segmented({ options, value, onChange, id, size = 'md', dark = false }) {
   return (
@@ -77,7 +77,7 @@ export default function PlanPicker() {
             <ul className="mt-5 space-y-2 text-[14px] text-white/85">
               <li className="flex items-center gap-2"><Check size={15} className="text-lime" />Forex, gold, indices + 30 crypto pairs</li>
               <li className="flex items-center gap-2"><Check size={15} className="text-lime" />Payouts to your Nigerian bank in 24h</li>
-              <li className="flex items-center gap-2"><Check size={15} className="text-lime" /><span className="flex items-center gap-1.5">Trade on <MT5Sign size={16} white /> MT5 or <CTraderSign size={16} white /> cTrader</span></li>
+              <li className="flex items-center gap-2"><Check size={15} className="text-lime" /><span className="flex items-center gap-1.5">Trade on <MT5Sign size={16} white /> MetaTrader 5</span></li>
             </ul>
             <Link to={`/dashboard/new-challenge?plan=${plan}&size=${size}`} className="btn btn-lg btn-lime mt-7 w-full">
               Start {p.name} challenge <ArrowRight size={18} />

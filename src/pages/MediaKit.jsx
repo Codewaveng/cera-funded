@@ -4,7 +4,7 @@ import { Download, X, Copy, Check } from 'lucide-react'
 import { PageHero, SectionHead } from '../components/ui'
 import { Reveal, Stagger, item } from '../components/motion'
 import { Mark } from '../components/Logo'
-import { Coin, MT5, CTrader } from '../components/Icons'
+import { Coin, MT5 } from '../components/Icons'
 
 const DESIGNS = [
   ['ig-launch', 'Launch post', 'Instagram / X · 1080×1080', 'aspect-square'],
@@ -41,7 +41,7 @@ export default function MediaKit() {
         <div className="flex flex-wrap items-center gap-4">
           <Mark size={44} />
           <span className="h-8 w-px bg-line" />
-          <MT5 className="h-7" /><CTrader className="h-7" />
+          <MT5 className="h-7" />
           <span className="h-8 w-px bg-line" />
           <span className="flex -space-x-2">{['btc', 'eth', 'sol', 'xrp', 'usdt'].map((c) => <Coin key={c} sym={c} size={32} className="rounded-full ring-2 ring-white" />)}</span>
         </div>
@@ -96,7 +96,7 @@ export default function MediaKit() {
               </a>
             ))}
           </Reveal>
-          <p className="mt-4 text-[12.5px] leading-relaxed text-ink-4">MetaTrader 5 and cTrader logos are trademarks of MetaQuotes Ltd and Spotware/cTrader Ltd, used to show supported platforms. Coin icons: cryptocurrency-icons (CC0). Flags: circle-flags (MIT).</p>
+          <p className="mt-4 text-[12.5px] leading-relaxed text-ink-4">The MetaTrader 5 logo is a trademark of MetaQuotes Ltd, used to show the supported platform. Coin icons: cryptocurrency-icons (CC0). Flags: circle-flags (MIT).</p>
         </div>
       </section>
 
