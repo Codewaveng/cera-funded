@@ -205,7 +205,9 @@ def handle(path, body):
         if not ensure_terminal():
             return {"ok": True, "terminal": "running", "account": None, "note": "No account logged in yet. The first sync logs one in."}
         t = mt5.terminal_info()
-        return {"ok": True, "terminal": t.name, "build": mt5.version()[1] if mt5.version() else None, "connected": t.connected, "algoTrading": t.trade_allowed}
+        i = mt5.account_info()  # whichever account the terminal is on now; no passwords involved
+        acct = (account_dict(i) | {"tradeMode": i.trade_mode, "tradeExpert": bool(i.trade_expert)}) if i else None
+        return {"ok": True, "terminal": t.name, "build": mt5.version()[1] if mt5.version() else None, "connected": t.connected, "algoTrading": t.trade_allowed, "account": acct}
     if path == "/check":
         info = login(body)
         return {"account": account_dict(info)}

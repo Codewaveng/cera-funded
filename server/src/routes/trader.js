@@ -2,7 +2,7 @@ import { Router } from 'express'
 import { z } from 'zod'
 import { User, Purchase, TradingAccount, Fill, Snapshot, Payout, Certificate, Notification, Order, Position } from '../models/index.js'
 import { config } from '../config.js'
-import { h, parse, bad, notFound, auth, purchaseRef, payoutRef } from '../lib/http.js'
+import { h, parse, bad, notFound, forbidden, auth, purchaseRef, payoutRef } from '../lib/http.js'
 import { open } from '../lib/secret.js'
 import { quote, MARKET_INFO } from '../services/plans.js'
 import { paystackLive, paystackInit, paystackVerify, fulfil } from '../services/provisioning.js'
@@ -48,7 +48,7 @@ r.post('/me/kyc', h(async (req, res) => {
 }))
 
 /* ---------- checkout ---------- */
-const Checkout = z.object({ market: z.enum(['forex', 'crypto']), model: z.enum(['two-step', 'one-step', 'instant']), size: z.number().int(), platform: z.string().optional(), promoCode: z.string().optional() })
+const Checkout = z.object({ market: z.enum(['forex', 'crypto']), model: z.enum(['two-step', 'one-step', 'instant']), size: z.number().int(), platform: z.string().optional(), promoCode: z.string().optional(), test: z.boolean().optional() })
 
 r.post('/checkout', h(async (req, res) => {
   const d = parse(Checkout, req.body)
@@ -56,16 +56,21 @@ r.post('/checkout', h(async (req, res) => {
   if (!q) throw bad('Unknown plan or size')
   if (d.market === 'crypto') d.platform = 'Hyperliquid'
   else if (!MARKET_INFO.forex.platforms.includes(d.platform || 'MT5')) throw bad('Pick MT5 or cTrader')
-  const p = await Purchase.create({ user: req.user._id, market: d.market, model: d.model, size: d.size, platform: d.platform || 'MT5', listPrice: q.listPrice, discount: q.discount, promoCode: q.promoCode, total: q.total, provider: paystackLive() ? 'paystack' : 'dev', reference: purchaseRef() })
-  if (paystackLive()) return res.status(201).json({ purchase: p, payUrl: await paystackInit(p, req.user.email) })
+  // Admins can place a test order that skips payment entirely (total 0, flagged test). Traders never can.
+  const test = Boolean(d.test) && req.user.role === 'admin'
+  if (d.test && !test) throw forbidden('Test purchases are for admins only')
+  const p = await Purchase.create({ user: req.user._id, market: d.market, model: d.model, size: d.size, platform: d.platform || 'MT5', listPrice: q.listPrice, discount: q.discount, promoCode: q.promoCode, total: test ? 0 : q.total, test, provider: test || !paystackLive() ? 'dev' : 'paystack', reference: purchaseRef() })
+  if (!test && paystackLive()) return res.status(201).json({ purchase: p, payUrl: await paystackInit(p, req.user.email) })
+  if (!test && config.isProd) throw bad('Card payments are not switched on yet. Please check back soon.')
   res.status(201).json({ purchase: p, devConfirm: `/api/checkout/${p.reference}/dev-confirm` })
 }))
 
-// Dev only: simulate a successful payment
+// Completes an order without payment: in local development, or an admin's test order on the live site.
 r.post('/checkout/:ref/dev-confirm', h(async (req, res) => {
-  if (config.isProd || paystackLive()) throw bad('Not available')
   const p = await Purchase.findOne({ reference: req.params.ref, user: req.user._id })
   if (!p) throw notFound()
+  const adminTest = p.test && req.user.role === 'admin'
+  if (!adminTest && (config.isProd || paystackLive())) throw bad('Not available')
   const done = await fulfil(p._id, p.total)
   res.json({ purchase: done, account: await TradingAccount.findById(done.account) })
 }))

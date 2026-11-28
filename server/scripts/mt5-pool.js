@@ -7,7 +7,7 @@
 //
 // With MT5_BRIDGE_URL set, every demo is logged into and checked (demo, master password, balance)
 // before it goes in. The csv holds passwords: delete it once the import is done.
-import { readFileSync } from 'node:fs'
+import { readFileSync, appendFileSync } from 'node:fs'
 import { connectDb, closeDb } from '../src/db.js'
 import { Mt5Slot } from '../src/models/index.js'
 import { addSlots, recycleSlot, poolSummary, targetUsd } from '../src/services/forex.js'
@@ -23,7 +23,14 @@ try {
       ? lines.shift().split(',').map((s) => NAMES[s.trim().toLowerCase()] || s.trim().toLowerCase())
       : ['login', 'password', 'server', 'investorPassword', 'balanceUsd']
     const rows = lines.map((l) => Object.fromEntries(l.split(',').map((v, i) => [head[i], v.trim()]).filter(([k, v]) => k && v)))
-    for (const r of await addSlots(rows)) console.log(r.ok ? `  added   ${r.login}  ${r.server}  $${r.balanceUsd}` : `  skipped ${r.login}  ${r.error}`)
+    // one at a time so progress shows; results (never passwords) also go to pool-import.log
+    const log = (s) => { console.log(s); appendFileSync(new URL('../pool-import.log', import.meta.url), `${new Date().toISOString()} ${s.trim()}\n`) }
+    log(`import ${rows.length} demos from ${arg}`)
+    for (const [n, row] of rows.entries()) {
+      console.log(`  checking ${n + 1}/${rows.length}  ${row.login} on ${row.server} ...`)
+      const [r] = await addSlots([row])
+      log(r.ok ? `  added   ${r.login}  ${r.server}  $${r.balanceUsd}` : `  skipped ${r.login}  ${r.error}`)
+    }
   } else if (cmd === 'recycle' || cmd === 'retire') {
     const s = await Mt5Slot.findOne({ login: String(arg) })
     if (!s) throw new Error(`No demo ${arg} in the pool`)

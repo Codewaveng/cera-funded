@@ -68,7 +68,7 @@ export async function addSlots(rows) {
       let balanceUsd = Number(row.balanceUsd) || 0
       if (provider() === 'bridge') {
         const { account } = await bridge('/check', { login, password: row.password, server })
-        if (!account.demo) throw new Error('This is a real money account. Only demo accounts go in the pool.')
+        if (!account.demo && !/trial|demo/i.test(account.server || server)) throw new Error(`Not a demo account (server ${account.server}). Only demo accounts go in the pool.`)
         if (!account.tradeAllowed) throw new Error('That password is read only. Use the master password.')
         if (account.equity !== account.balance) throw new Error('Account has open trades. Close them first.')
         balanceUsd = account.balance

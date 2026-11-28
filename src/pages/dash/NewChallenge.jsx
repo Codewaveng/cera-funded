@@ -46,10 +46,11 @@ export default function NewChallenge() {
   const [paying, setPaying] = useState(false)
   const [payErr, setPayErr] = useState('')
   const [created, setCreated] = useState(null)
-  const pay = async () => {
+  const isAdmin = user?.role === 'admin'
+  const pay = async (test = false) => {
     setPaying(true); setPayErr('')
     try {
-      const r = await post('/checkout', { market, model: plan, size, platform, promoCode: applied ? code : undefined })
+      const r = await post('/checkout', { market, model: plan, size, platform, promoCode: applied ? code : undefined, ...(test ? { test: true } : {}) })
       if (r.payUrl) { window.location.href = r.payUrl; return }
       const done = await post(`/checkout/${r.purchase.reference}/dev-confirm`)
       setCreated(done.account)
@@ -142,8 +143,9 @@ export default function NewChallenge() {
             <motion.div key="done" initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }} className="card flex flex-col items-center justify-center p-10 text-center xl:col-span-2">
               <motion.div initial={{ scale: 0, rotate: -20 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: 'spring', stiffness: 260, damping: 16 }} className="grid h-16 w-16 place-items-center rounded-full bg-brand-500 text-white shadow-glow"><PartyPopper size={28} /></motion.div>
               <h2 className="mt-6 text-2xl font-semibold">You’re in. Good luck, trader.</h2>
-              <p className="mt-2 max-w-md text-ink-3">{created ? <>Account <b className="text-ink">{created.code}</b> is {created.status === 'active' ? 'live. Open the terminal and start trading.' : 'created. Link your Exness MT5 demo from the account page to start tracking.'}</> : `Your ${p.name} ${fmtSize(size)} account on ${platform} is being created.`}</p>
-              {created && <Link to={created.market === 'crypto' ? '/dashboard/terminal' : `/dashboard/accounts/${created.code}`} className="btn btn-md btn-dark mt-6 font-bold">{created.market === 'crypto' ? 'Open terminal' : 'Link Exness account'}</Link>}
+              <p className="mt-2 max-w-md text-ink-3">{created ? <>Account <b className="text-ink">{created.code}</b> is {created.status === 'active' ? 'live. Open the terminal and start trading.' : 'created. Your MT5 login and password appear on the account page within a minute.'}</>
+ : `Your ${p.name} ${fmtSize(size)} account on ${platform} is being created.`}</p>
+              {created && <Link to={created.market === 'crypto' ? '/dashboard/terminal' : `/dashboard/accounts/${created.code}`} className="btn btn-md btn-dark mt-6 font-bold">{created.market === 'crypto' ? 'Open terminal' : 'View my MT5 login'}</Link>}
               <div className="mt-8 flex flex-col gap-3 sm:flex-row">
                 <Link to="/dashboard" className="btn btn-md btn-primary">Go to dashboard</Link>
                 <Link to="/rules" className="btn btn-md btn-ghost">Review the rules</Link>
@@ -180,7 +182,12 @@ export default function NewChallenge() {
                   <>
                     <label className="mt-5 flex items-start gap-2 text-[12.5px] text-ink-3"><input type="checkbox" defaultChecked className="mt-0.5 accent-brand-500" />I agree to the Terms and Refund Policy and understand all accounts are simulated.</label>
                     {payErr && <div className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-[13px] text-red-700">{payErr}</div>}
-                    <button disabled={paying} onClick={pay} className="btn btn-lg btn-primary mt-4 w-full"><Lock size={16} />{paying ? 'Processing' : `Pay ${fmtMoney(total)}`}</button>
+                    <button disabled={paying} onClick={() => pay(false)} className="btn btn-lg btn-primary mt-4 w-full"><Lock size={16} />{paying ? 'Processing' : `Pay ${fmtMoney(total)}`}</button>
+                    {isAdmin && (
+                      <button disabled={paying} onClick={() => pay(true)} className="btn btn-md btn-ghost mt-2 w-full border border-dashed border-amber-400 text-amber-700">
+                        {paying ? 'Processing' : 'Admin test purchase · no payment'}
+                      </button>
+                    )}
                     <button onClick={() => setStep(0)} className="btn btn-sm mt-2 w-full text-ink-3 hover:text-ink"><ArrowLeft size={15} />Back</button>
                   </>
                 )}

@@ -8,7 +8,9 @@
     "dev:watch": "node --watch-path=src src/index.js",
     "start": "node src/index.js",
     "smoke": "node scripts/smoke.js",
-    "pool": "node scripts/mt5-pool.js"
+    "pool": "node scripts/mt5-pool.js",
+    "make-admin": "node scripts/make-admin.js",
+    "check-sync": "node scripts/check-sync.js"
   },
   "dependencies": {
     "bcryptjs": "2.4.3",

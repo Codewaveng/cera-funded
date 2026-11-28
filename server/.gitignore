@@ -6,3 +6,4 @@ uploads
 # Exness demo imports hold passwords
 demos*.csv
 !demos-template.csv
+pool-import.log

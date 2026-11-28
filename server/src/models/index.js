@@ -70,6 +70,7 @@ const PurchaseSchema = new Schema({
   total: { type: Number, required: true },
   currency: { type: String, default: 'NGN' },
   provider: { type: String, enum: ['paystack', 'dev'], required: true },
+  test: { type: Boolean, default: false }, // admin test purchase: nothing charged, excluded from revenue
   reference: { type: String, unique: true, required: true },
   status: { type: String, enum: ['pending', 'paid', 'failed'], default: 'pending', index: true },
   paidAt: Date,
