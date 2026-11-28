@@ -81,7 +81,9 @@ async function main() {
   await loadSettings() // payment settings from Admin > Payments, then kept fresh
   startSettingsRefresh()
   await startFeed()
-  startCryptoEngine()
+  // the PC forex worker (FOREX_WORKER=true) leaves crypto to the Render server, so it is never run twice
+  if (process.env.FOREX_WORKER !== 'true') startCryptoEngine()
+  else console.log('[crypto] engine off on the forex worker (runs on the web server)')
   if (config.forexWorker) startForexSync()
   else console.log('[forex] MT5 sync off on this instance (FOREX_WORKER=false)')
   server.listen(config.port, () => console.log(`[api] listening on http://localhost:${config.port}`))

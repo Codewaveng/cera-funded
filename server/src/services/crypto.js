@@ -3,7 +3,8 @@
 import { TradingAccount, Position, Order, Fill } from '../models/index.js'
 import { config } from '../config.js'
 import { bad } from '../lib/http.js'
-import { mids, feed, TRADABLE } from './hyperliquid.js'
+import * as hl from './hyperliquid.js'
+const { mids, feed, TRADABLE } = hl
 import { evaluate } from './risk.js'
 import { watDayKey } from '../lib/http.js'
 
@@ -113,8 +114,11 @@ export async function closeAll(acct, reason = 'Account flattened') {
 
 /* ---------- engine loop: fills, TP/SL, liquidation, rules ---------- */
 let busy = false
+// On a real database, never fill, liquidate or breach on the made-up offline prices
+const fakePricesOnLiveDb = () => hl.source !== 'hyperliquid' && !!config.mongoUri
+
 async function tick() {
-  if (busy) return
+  if (busy || fakePricesOnLiveDb()) return
   busy = true
   try {
     const orders = await Order.find({ status: 'open' })
@@ -158,6 +162,7 @@ export function startCryptoEngine() {
   feed.on('mids', () => { const now = Date.now(); if (now - last >= 1000) { last = now; tick() } })
   // flat accounts still need the daily rollover and target checks
   setInterval(async () => {
+    if (fakePricesOnLiveDb()) return
     try {
       const accts = await TradingAccount.find({ market: 'crypto', status: 'active' })
       for (const a of accts) {
