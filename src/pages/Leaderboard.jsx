@@ -20,7 +20,7 @@ export default function Leaderboard() {
   const top = rows.slice(0, 3)
   return (
     <>
-      <PageHero eyebrow="Leaderboard" title="The sharpest traders on Cera." sub="Live ranking of real Cera accounts by gain. Forex on MT5 and crypto on Hyperliquid.">
+      <PageHero eyebrow="Leaderboard" title="The sharpest traders on Cera." sub="Live ranking of real Cera accounts by gain. All trading on MetaTrader 5.">
         <Segmented id="lb" options={[['month', 'Last 30 days'], ['all', 'All time (by profit)']]} value={period} onChange={setPeriod} />
       </PageHero>
       <section className="wrap py-16 sm:py-20">

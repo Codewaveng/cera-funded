@@ -26,7 +26,7 @@ export default function Certificate({ cert, name, svgRef }) {
     ['Certificate ID', cert.code],
     ['Issued', date],
     [kind === 'payout' ? 'Paid out' : 'Account size', fmt(cert.amount)],
-    ['Market', meta.market === 'crypto' ? 'Crypto · Hyperliquid' : meta.market === 'forex' ? 'Forex · MT5' : 'Cera Funded'],
+    ['Market', meta.market === 'crypto' ? 'Crypto' : meta.market === 'forex' ? 'Forex · MT5' : 'Cera Funded'],
   ]
   // guilloche rings
   const rings = Array.from({ length: 18 }, (_, i) => i)

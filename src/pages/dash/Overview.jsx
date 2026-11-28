@@ -142,7 +142,7 @@ export default function Overview() {
         {!loading && !accounts.length ? (
           <div className="card flex flex-col items-center gap-4 p-10 text-center">
             <div className="flex -space-x-2"><img src="/brand/partners/metatrader5-sign.svg" alt="" className="h-10 w-10 rounded-full bg-white p-1.5 ring-2 ring-white" /><img src="/brand/partners/hyperliquid-mark.svg" alt="" className="h-10 w-10 rounded-full bg-night p-1.5 ring-2 ring-white" /></div>
-            <div><div className="text-[18px] font-black">Start your first challenge</div><p className="mt-1 text-[14px] text-ink-3">Forex on Exness MT5 or crypto perps on Hyperliquid, from ₦50K to ₦10M.</p></div>
+            <div><div className="text-[18px] font-black">Start your first challenge</div><p className="mt-1 text-[14px] text-ink-3">Forex, gold, indices and crypto on MetaTrader 5, from ₦50K to ₦10M.</p></div>
             <Link to="/dashboard/new-challenge" className="btn btn-md btn-dark font-bold"><PlusCircle size={16} />Buy challenge</Link>
           </div>
         ) : (

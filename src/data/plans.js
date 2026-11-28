@@ -1,9 +1,9 @@
-// Challenge catalogue: two markets (Forex on MT5, Crypto perps on Hyperliquid),
-// three models each, naira-denominated sizes. Prices and rules are a proposal; confirm before launch.
+// Challenge catalogue: one platform, MetaTrader 5 (Exness demos): forex, gold, indices and crypto.
+// Three models, naira-denominated sizes. Prices and rules from the Cera Prop model.
 export const SIZES = [50000, 100000, 200000, 500000, 1000000, 2000000, 5000000, 10000000]
 export const MAX_ALLOCATION = 10000000 // combined starting balance of a trader's live accounts
 
-// Cera Prop launch fees (same for forex and crypto). One main rule everywhere: 20% pure trailing drawdown.
+// Cera Prop launch fees. One main rule everywhere: 20% pure trailing drawdown.
 const PRICES = {
   'two-step': { 50000: 4500, 100000: 7500, 200000: 12000, 500000: 25000, 1000000: 45000, 2000000: 80000, 5000000: 175000, 10000000: 320000 },
   'one-step': { 50000: 6000, 100000: 9500, 200000: 15000, 500000: 32000, 1000000: 58000, 2000000: 105000, 5000000: 230000, 10000000: 420000 },
@@ -17,7 +17,7 @@ const ruleRows = (target, extra) => [
 ]
 function models(m) {
   const lev = m === 'forex' ? [['Leverage', '1:100']] : [['Leverage', 'BTC, ETH 1:10 · alts 1:5'], ['Trading hours', '24/7, weekends included']]
-  const where = m === 'forex' ? 'on MT5' : 'on Hyperliquid perps'
+  const where = 'on MT5'
   return {
     'two-step': {
       key: 'two-step', name: '2 Step', tag: 'Lowest fee', short: 'Two phases, lowest price',
@@ -43,13 +43,16 @@ const forexModels = models('forex')
 const cryptoModels = models('crypto')
 
 export const MARKET_INFO = {
-  forex: { key: 'forex', name: 'Forex', title: 'Forex & gold', venue: 'MT5', platforms: ['MT5'], hours: '24/5', instruments: '40+ FX pairs, gold, silver and indices', blurb: 'Trade majors, minors, gold and indices on MetaTrader 5.' },
-  crypto: { key: 'crypto', name: 'Crypto', title: 'Crypto perps', venue: 'Hyperliquid', platforms: ['Hyperliquid'], hours: '24/7', instruments: 'BTC, ETH, SOL, HYPE and 100+ perps', blurb: 'Trade perpetual futures on Hyperliquid, the fastest onchain order book. Real depth, real funding, 24/7.' },
+  forex: { key: 'forex', name: 'MT5', title: 'Forex, gold, indices & crypto', venue: 'MetaTrader 5', platforms: ['MT5'], hours: '24/5, crypto 24/7', instruments: 'Forex pairs, gold, silver, indices and crypto', blurb: 'Trade forex, gold, indices and crypto on MetaTrader 5.' },
+  // older crypto accounts only (no longer sold)
+  crypto: { key: 'crypto', name: 'Crypto', title: 'Crypto', venue: 'Cera terminal', platforms: ['Hyperliquid'], hours: '24/7', instruments: 'Crypto', blurb: 'Older crypto challenge accounts.' },
 }
 
 export const MARKET_PLANS = { forex: forexModels, crypto: cryptoModels }
 export const PLANS = forexModels
 export const PLAN_ORDER = ['instant', 'one-step', 'two-step']
+// cheapest challenge on sale (₦4,500, 2 Step ₦50K), for "get funded from" buttons
+export const FROM_PRICE = Math.min(...Object.values(PRICES).flatMap((p) => Object.values(p)))
 
 const trim = (x) => String(+x.toFixed(2)).replace(/\.0+$/, '')
 // ₦50K, ₦2M, ₦10M

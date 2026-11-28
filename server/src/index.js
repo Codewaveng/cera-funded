@@ -53,7 +53,11 @@ app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }))
 const dist = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'dist')
 if (existsSync(join(dist, 'index.html'))) {
   app.use(express.static(dist, { index: false, maxAge: '1h', setHeaders: (res, p) => { if (/[\\/]assets[\\/]/.test(p)) res.setHeader('cache-control', 'public, max-age=31536000, immutable') } }))
-  app.get('*', (req, res) => res.sendFile(join(dist, 'index.html')))
+  // A script or file that is not there gets a real 404, never the HTML page: after a deploy, an open tab asking
+  // for an old /assets/*.js chunk would otherwise get index.html ("text/html is not a valid JavaScript MIME type").
+  app.get(/\.[a-z0-9]{1,8}$/i, (req, res) => res.status(404).type('text/plain').send('Not found'))
+  // the page itself is never cached, so every visit loads the current build
+  app.get('*', (req, res) => { res.setHeader('cache-control', 'no-cache, no-store, must-revalidate'); res.sendFile(join(dist, 'index.html')) })
 }
 
 // eslint-disable-next-line no-unused-vars

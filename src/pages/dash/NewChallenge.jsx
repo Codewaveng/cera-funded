@@ -8,7 +8,6 @@ import { Segmented } from '../../components/PlanPicker'
 import { Field } from '../../components/ui'
 import { MARKET_PLANS, MARKET_INFO, SIZES, fmtSize, fmtMoney } from '../../data/plans'
 import { Coin, Pair } from '../../components/Icons'
-import { PlatformIcon } from './Overview'
 import { get, post } from '../../lib/api'
 import { useAuth, useApi } from '../../lib/auth'
 
@@ -83,12 +82,12 @@ function PayScreen({ info, orderRef, onCancel }) {
 export default function NewChallenge() {
   const [params] = useSearchParams()
   const { user } = useAuth()
-  const [market, setMarket] = useState(MARKET_INFO[params.get('market')] ? params.get('market') : 'forex')
+  const market = 'forex' // every new challenge runs on MetaTrader 5
   const PLANS = MARKET_PLANS[market]
   const PLATFORMS = MARKET_INFO[market].platforms
   const [plan, setPlan] = useState(PLANS[params.get('plan')] ? params.get('plan') : 'two-step')
   const [size, setSize] = useState(SIZES.includes(+params.get('size')) ? +params.get('size') : 1000000)
-  const [platform, setPlatform] = useState(PLATFORMS[0])
+  const platform = PLATFORMS[0] // MT5
   const [code, setCode] = useState('CERA20')
   const [applied, setApplied] = useState(true)
   const [step, setStep] = useState(0)
@@ -159,14 +158,10 @@ export default function NewChallenge() {
         <AnimatePresence mode="wait">
           {step === 0 && (
             <motion.div key="cfg" initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 10 }} className="space-y-6">
-              <Panel title="1. Market">
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {['forex', 'crypto'].map((m) => (
-                    <button key={m} onClick={() => { setMarket(m); setPlatform(MARKET_INFO[m].platforms[0]) }} className={`flex items-center gap-3 rounded-2xl border p-4 text-left transition ${market === m ? (m === 'crypto' ? 'border-night bg-night text-white' : 'border-brand-500 bg-brand-50 ring-4 ring-brand-500/10') : 'border-line hover:border-ink/20'}`}>
-                      <span className="flex -space-x-2">{m === 'forex' ? <Pair flags={['eu', 'us']} size={26} /> : <><Coin sym="btc" size={28} /><Coin sym="hype" size={28} /></>}</span>
-                      <span><span className="block font-bold">{MARKET_INFO[m].title}</span><span className={`block text-[12.5px] ${market === m && m === 'crypto' ? 'text-white/60' : 'text-ink-3'}`}>on {MARKET_INFO[m].venue} · {MARKET_INFO[m].hours}</span></span>
-                    </button>
-                  ))}
+              <Panel title="1. Platform">
+                <div className="flex items-center gap-3 rounded-2xl border border-brand-500 bg-brand-50 p-4 ring-4 ring-brand-500/10">
+                  <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white"><img src="/brand/partners/metatrader5-sign.svg" alt="" className="h-7 w-7" /></span>
+                  <span><span className="block font-bold">MetaTrader 5</span><span className="block text-[12.5px] text-ink-3">{MARKET_INFO.forex.instruments} · {MARKET_INFO.forex.hours}</span></span>
                 </div>
               </Panel>
               <Panel title="2. Challenge type">
@@ -189,13 +184,6 @@ export default function NewChallenge() {
                   ))}
                 </div>
                 {blocked && <div className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-[13px] text-amber-800">{fmtSize(size)} forex accounts are sold out right now. Pick another size, or check back soon.</div>}
-              </Panel>
-              <Panel title="4. Platform">
-                <div className="grid grid-cols-2 gap-2">
-                  {PLATFORMS.map((x) => (
-                    <button key={x} onClick={() => setPlatform(x)} className={`flex items-center justify-center gap-2 rounded-xl border py-3 text-[14.5px] font-bold transition ${x === platform ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-line hover:border-ink/20'}`}><PlatformIcon name={x} size={16} />{x === 'MT5' ? 'MetaTrader 5' : x}</button>
-                  ))}
-                </div>
               </Panel>
             </motion.div>
           )}

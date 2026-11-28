@@ -55,6 +55,8 @@ const Checkout = z.object({ market: z.enum(['forex', 'crypto']), model: z.enum([
 
 r.post('/checkout', h(async (req, res) => {
   const d = parse(Checkout, req.body)
+  // every new challenge runs on MetaTrader 5; crypto challenges are no longer sold
+  if (d.market !== 'forex') throw bad('New challenges run on MetaTrader 5 only')
   const q = quote(d)
   if (!q) throw bad('Unknown plan or size')
   if (d.market === 'crypto') d.platform = 'Hyperliquid'

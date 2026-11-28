@@ -32,7 +32,7 @@ export default function About() {
           <SectionHead eyebrow="Our story" title="Why “Cera”?" />
           <Reveal delay={0.1}>
             <p className="lead mt-5">Cera comes from the idea of a seal, a mark of trust pressed into wax. Every funded trader earns that seal by proving discipline, and every payout we send keeps our side of it.</p>
-            <p className="lead mt-4">We combine forex and crypto on one account because that is how modern traders actually trade, and we price in naira because our first community lives here.</p>
+            <p className="lead mt-4">We put forex, gold, indices and crypto on one MetaTrader 5 account because that is how modern traders actually trade, and we price in naira because our first community lives here.</p>
           </Reveal>
           <Reveal delay={0.15} className="mt-10 grid grid-cols-3 gap-4">
             <div><span className="num text-[30px] font-semibold">2026</span><div className="text-[13px] text-ink-4">Founded in Lagos</div></div>

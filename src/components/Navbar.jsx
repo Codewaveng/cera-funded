@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Menu, X, ArrowUpRight } from 'lucide-react'
 import Logo from './Logo'
+import { useAuth } from '../lib/auth'
 
 export const NAV = [
   { to: '/challenges', label: 'Challenges' },
@@ -18,6 +19,9 @@ export default function Navbar() {
   const [scrolled, setScrolled] = useState(false)
   const [open, setOpen] = useState(false)
   const { pathname } = useLocation()
+  const { user } = useAuth() || {}
+  // signed in: "Dashboard" instead of "Log in", so the site never looks logged out
+  const account = user ? { to: '/dashboard', label: 'Dashboard' } : { to: '/login', label: 'Log in' }
 
   useEffect(() => {
     const on = () => setScrolled(window.scrollY > 8)
@@ -53,7 +57,7 @@ export default function Navbar() {
             ))}
           </div>
           <div className="hidden items-center gap-2 lg:flex">
-            <Link to="/login" className={`btn btn-sm px-3 ${dark ? 'text-white/80 hover:text-white' : 'text-ink-2 hover:text-ink'}`}>Log in</Link>
+            <Link to={account.to} className={`btn btn-sm px-3 ${dark ? 'text-white/80 hover:text-white' : 'text-ink-2 hover:text-ink'}`}>{account.label}</Link>
             <Link to="/challenges" className={`btn btn-sm font-bold ${dark ? 'btn-lime' : 'btn-primary'}`}>Get funded</Link>
           </div>
           <button className={`grid h-10 w-10 place-items-center rounded-full border lg:hidden ${dark ? 'border-white/15 bg-white/10 text-white' : 'border-line bg-white'}`} onClick={() => setOpen((o) => !o)} aria-label="Menu" aria-expanded={open}>
@@ -78,7 +82,7 @@ export default function Navbar() {
               ))}
               <NavLink to="/contact" className="rounded-xl px-3 py-3.5 text-lg font-medium text-ink">Contact</NavLink>
               <div className="mt-4 grid grid-cols-2 gap-3">
-                <Link to="/login" className="btn btn-md btn-ghost">Log in</Link>
+                <Link to={account.to} className="btn btn-md btn-ghost">{account.label}</Link>
                 <Link to="/challenges" className="btn btn-md btn-primary">Get funded</Link>
               </div>
             </div>

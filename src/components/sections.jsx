@@ -4,7 +4,7 @@ import { ArrowRight, BadgeCheck, Quote, Globe2, Clock } from 'lucide-react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Marquee, Reveal, Stagger, item } from './motion'
 import { PAYOUTS, TESTIMONIALS, MARKETS } from '../data/mock'
-import { naira } from '../data/plans'
+import { naira, FROM_PRICE } from '../data/plans'
 import Flag from './Flag'
 import { Mark } from './Logo'
 import { Coin, Pair, Metal, MT5, MT5Sign, Logo3P, PayBadges } from './Icons'
@@ -152,8 +152,6 @@ export function Markets() {
 /* ---------- Platforms with official logos ---------- */
 const PLATFORMS = [
   { name: 'MetaTrader 5', logo: <MT5 className="h-8" />, sign: <MT5Sign size={44} />, desc: 'The industry standard. EAs, custom indicators and one-click trading on desktop, web and mobile.' },
-  { name: 'Hyperliquid', logo: <img src="/brand/partners/hyperliquid-logo-dark.svg" alt="Hyperliquid" className="h-7 w-auto" />, sign: <img src="/brand/partners/hyperliquid-mark.svg" alt="" width={44} height={44} className="rounded-xl bg-night p-1.5" />, desc: 'Crypto perpetuals on live Hyperliquid prices, right inside your Cera dashboard. BTC, ETH, SOL and more, 24/7.' },
-  { name: 'Cera Web', logo: <span className="flex items-center gap-2 text-[22px] font-bold tracking-tight">cera <span className="font-normal text-brand-600">web</span></span>, sign: <Mark size={44} />, desc: 'Our own browser terminal with your naira risk limits drawn live on the chart. Nothing to install.' },
 ]
 
 export function Platforms() {
@@ -186,8 +184,8 @@ export function PaymentStrip() {
     <section className="wrap pb-6">
       <Reveal className="card flex flex-col gap-5 p-5 sm:p-6 lg:flex-row lg:items-center lg:justify-between">
         <div>
-          <div className="text-[15px] font-semibold">Pay in naira. Get paid in naira.</div>
-          <div className="mt-1 text-[13.5px] text-ink-3">Card, bank transfer or crypto at checkout. Payouts land in any Nigerian bank.</div>
+          <div className="text-[15px] font-semibold">Pay in USDT. Get paid in naira.</div>
+          <div className="mt-1 text-[13.5px] text-ink-3">Pay the one-time fee in USDT on TRON, BNB Chain, TON or Ethereum. Payouts land in any Nigerian bank.</div>
         </div>
         <PayBadges />
       </Reveal>
@@ -224,9 +222,9 @@ export function CtaBand() {
           <div className="absolute bottom-12 left-20 hidden animate-floaty [animation-delay:-3s] sm:block"><Coin sym="sol" size={34} /></div>
           <div className="relative">
             <h2 className="h-section mx-auto max-w-2xl">Your edge, our capital. Start today.</h2>
-            <p className="mx-auto mt-4 max-w-xl text-[17px] text-white/70">Pick a plan, get your login in minutes, and trade forex and crypto on up to ₦10,000,000.</p>
+            <p className="mx-auto mt-4 max-w-xl text-[17px] text-white/70">Pick a plan, get your login in minutes, and trade forex, gold, indices and crypto on MT5 with up to ₦10,000,000.</p>
             <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
-              <Link to="/challenges" className="btn btn-lg btn-lime">Get funded from ₦9,500 <ArrowRight size={18} /></Link>
+              <Link to="/challenges" className="btn btn-lg btn-lime">Get funded from {naira(FROM_PRICE)} <ArrowRight size={18} /></Link>
               <Link to="/rules" className="btn btn-lg border border-white/20 text-white hover:bg-white/10">Read the rules</Link>
             </div>
           </div>

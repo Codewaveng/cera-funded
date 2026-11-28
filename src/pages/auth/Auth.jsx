@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../lib/auth'
 import { post } from '../../lib/api'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -8,6 +8,9 @@ import Logo, { Mark } from '../../components/Logo'
 import { Field } from '../../components/ui'
 
 const ease = [0.22, 1, 0.36, 1]
+// where to go after logging in or signing up: only paths on this site
+const safeNext = (params) => { const n = params.get('next') || ''; return n.startsWith('/') && !n.startsWith('//') ? n : '/dashboard' }
+const withNext = (path, params) => (params.get('next') ? `${path}?next=${encodeURIComponent(params.get('next'))}` : path)
 
 function AuthLayout({ title, sub, children, foot }) {
   return (
@@ -86,7 +89,7 @@ function FormError({ error }) {
 
 export function Login() {
   const nav = useNavigate()
-  const { login } = useAuth()
+  const { login, user, ready } = useAuth()
   const [params] = useSearchParams()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -94,10 +97,11 @@ export function Login() {
     e.preventDefault()
     const f = new FormData(e.currentTarget)
     setBusy(true); setError('')
-    try { await login(f.get('email'), f.get('password')); nav(params.get('next') || '/dashboard') } catch (err) { setError(err.message) } finally { setBusy(false) }
+    try { await login(f.get('email'), f.get('password')); nav(safeNext(params), { replace: true }) } catch (err) { setError(err.message) } finally { setBusy(false) }
   }
+  if (ready && user && !busy) return <Navigate to={safeNext(params)} replace />
   return (
-    <AuthLayout title="Welcome back" sub="Log in to your trader dashboard." foot={<>New to Cera? <Link to="/signup" className="font-medium text-brand-600 hover:underline">Create an account</Link></>}>
+    <AuthLayout title="Welcome back" sub="Log in to your trader dashboard." foot={<>New to Cera? <Link to={withNext('/signup', params)} className="font-medium text-brand-600 hover:underline">Create an account</Link></>}>
       <Social />
       <form className="space-y-4" onSubmit={submit}>
         <FormError error={error} />
@@ -116,7 +120,7 @@ export function Login() {
 export function Signup() {
   const nav = useNavigate()
   const [pw, setPw] = useState('')
-  const { signup } = useAuth()
+  const { signup, user, ready } = useAuth()
   const [params] = useSearchParams()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -127,11 +131,12 @@ export function Signup() {
     setBusy(true); setError('')
     try {
       await signup({ firstName: f.firstName, lastName: f.lastName, email: f.email, password: pw, country: f.country === 'OTHER' ? 'XX' : f.country, ref: params.get('ref') || undefined })
-      nav('/dashboard')
+      nav(safeNext(params), { replace: true })
     } catch (err) { setError(err.details ? Object.values(err.details).flat()[0] || err.message : err.message) } finally { setBusy(false) }
   }
+  if (ready && user && !busy) return <Navigate to={safeNext(params)} replace />
   return (
-    <AuthLayout title="Create your account" sub="Takes under a minute. No card needed to sign up." foot={<>Already have an account? <Link to="/login" className="font-medium text-brand-600 hover:underline">Log in</Link></>}>
+    <AuthLayout title="Create your account" sub="Takes under a minute. No card needed to sign up." foot={<>Already have an account? <Link to={withNext('/login', params)} className="font-medium text-brand-600 hover:underline">Log in</Link></>}>
       <Social />
       <form className="space-y-4" onSubmit={submit}>
         <FormError error={error} />

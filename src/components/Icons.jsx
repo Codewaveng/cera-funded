@@ -47,17 +47,13 @@ export function CTraderSign({ size = 36, white = false }) {
   return <img src={white ? '/brand/partners/ctrader-icon-white.svg' : '/brand/partners/ctrader-icon.svg'} alt="cTrader" width={size} height={size} className="shrink-0" loading="lazy" />
 }
 
-// Payment method badges (Visa/Mastercard from simple-icons; Verve and bank transfer drawn as text badges).
+// Payment badges: checkout takes USDT only (PayKassa, four networks).
 export function PayBadges({ dark = false }) {
   const box = `flex h-9 items-center gap-2 rounded-lg px-3 text-[12.5px] font-semibold ${dark ? 'bg-white/[.06] text-white/80 ring-1 ring-white/10' : 'bg-white text-ink-2 ring-1 ring-line'}`
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <span className={box}><Logo3P name="visa" size={34} className={dark ? 'brightness-0 invert' : ''} /></span>
-      <span className={box}><Logo3P name="mastercard" size={22} /></span>
-      <span className={box}><span className="italic tracking-tight" style={{ color: dark ? '#fff' : '#00425F' }}>Verve</span></span>
-      <span className={box}>₦ Bank transfer</span>
       <span className={box}><Coin sym="usdt" size={18} />USDT</span>
-      <span className={box}><Coin sym="btc" size={18} />BTC</span>
+      {['TRON', 'BNB Chain', 'TON', 'Ethereum'].map((n) => <span key={n} className={box}>{n}</span>)}
     </div>
   )
 }

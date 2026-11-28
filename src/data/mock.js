@@ -22,11 +22,11 @@ export const PAYOUTS = [
 ]
 
 export const TESTIMONIALS = [
-  { name: 'Chinedu O.', role: 'Funded · 2 Step ₦10M', country: 'NG', quote: 'The dashboard tells me exactly where I stand on daily loss before I place a trade. That alone kept me in the game through phase 2.' },
+  { name: 'Chinedu O.', role: 'Funded · 2 Step ₦10M', country: 'NG', quote: 'The dashboard shows exactly how far I am from the drawdown floor before I place a trade. That alone kept me in the game through phase 2.' },
   { name: 'Halima S.', role: 'Funded · 1 Step ₦5M', country: 'NG', quote: 'Rules are written in plain English. No surprise clauses when I asked for my payout, it hit my GTBank the same day.' },
   { name: 'Emeka N.', role: 'Funded · 2 Step ₦5M', country: 'NG', quote: 'I trade BTC and gold side by side on one account. Spreads were tight and execution felt like a live broker.' },
   { name: 'Kwame B.', role: 'Instant · ₦2.5M', country: 'GH', quote: 'Instant made sense for me as a consistent trader. Seven days in, I had my first split.' },
-  { name: 'Tunde A.', role: 'Funded · 2 Step ₦10M', country: 'NG', quote: 'Paying in naira by bank transfer was painless. Support on WhatsApp actually answers, even on Sunday.' },
+  { name: 'Tunde A.', role: 'Funded · 2 Step ₦10M', country: 'NG', quote: 'Paying the fee in USDT took two minutes and my MT5 login came straight after. Support on WhatsApp actually answers, even on Sunday.' },
   { name: 'Bisola F.', role: 'Funded · 1 Step ₦2.5M', country: 'NG', quote: 'Clean platform, clear objectives and a certificate I could actually share. Feels like a serious firm.' },
 ]
 
