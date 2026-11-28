@@ -67,7 +67,7 @@ function Overview() {
 function PoolSizes({ pool }) {
   const rate = pool.data?.usdNgn || 1550
   const rows = Object.values(pool.data?.sizes || {}).map((s) => (
-    <Row key={s.balanceUsd}><Td className="font-bold">{fmtSize(Math.round(s.balanceUsd * rate / 100000) * 100000)}</Td><Td className="num">${s.balanceUsd}</Td><Td><Pill tone={s.free ? 'green' : 'red'}>{s.free} free</Pill></Td><Td>{s.assigned}</Td><Td>{s.used}</Td><Td>{s.broken}</Td></Row>
+    <Row key={`${s.currency}${s.balanceUsd}`}><Td className="font-bold">{fmtSize(s.sizeNgn || Math.round(s.balanceUsd * rate))}</Td><Td className="num">{s.currency === 'NGN' ? naira(s.balanceUsd) : `$${s.balanceUsd}`}</Td><Td><Pill tone={s.free ? 'green' : 'red'}>{s.free} free</Pill></Td><Td>{s.assigned}</Td><Td>{s.used}</Td><Td>{s.broken}</Td></Row>
   ))
   return (
     <Panel title="Exness demo pool" pad={false} action={<button onClick={pool.reload} className="btn btn-sm btn-ghost"><RefreshCw size={14} />Refresh</button>}>
@@ -85,7 +85,7 @@ function Pool() {
     try { await post(`/admin/mt5/slots/${id}/${action}`); setMsg(action === 'recycle' ? 'Demo put back in the pool' : 'Demo retired'); pool.reload() } catch (e) { setMsg(e.message) }
   }
   const rows = (pool.data?.slots || []).map((s) => (
-    <Row key={s._id}><Td className="num font-bold">{s.login}</Td><Td>{s.server}</Td><Td className="num">${s.balanceUsd}</Td><Td><Pill tone={TONE[s.status]}>{s.status}</Pill></Td><Td className="text-ink-3">{when(s.assignedAt)}</Td>
+    <Row key={s._id}><Td className="num font-bold">{s.login}</Td><Td>{s.server}</Td><Td className="num">{s.currency === 'NGN' ? naira(s.balanceUsd) : `$${s.balanceUsd}`}</Td><Td><Pill tone={TONE[s.status]}>{s.status}</Pill></Td><Td className="text-ink-3">{when(s.assignedAt)}</Td>
       <Td>{s.status === 'used' && <button onClick={() => act(s._id, 'recycle')} className="btn btn-sm btn-ghost">Reuse</button>}{['free', 'used'].includes(s.status) && <button onClick={() => act(s._id, 'retire')} className="btn btn-sm btn-ghost text-red-600">Retire</button>}</Td></Row>
   ))
   return (

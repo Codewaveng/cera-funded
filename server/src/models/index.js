@@ -126,6 +126,8 @@ const TradingAccountSchema = new Schema({
     syncedTo: Number, // unix seconds of the last MT5 deal stored as a fill
     tradePasswordSealed: { type: String, select: false }, // only for demos we create; AES-GCM sealed
     fxRate: Number,
+    startUsd: Number, // demo starting balance in its own currency
+    currency: String, // demo currency: 'USD' or 'NGN'
     startUsd: Number,
     linkedAt: Date,
     state: String,
@@ -188,7 +190,8 @@ const Mt5SlotSchema = new Schema({
   server: { type: String, required: true },
   passwordSealed: { type: String, required: true, select: false }, // master (trading) password, given to the trader
   investorSealed: { type: String, select: false }, // read only password, used for syncing when present
-  balanceUsd: { type: Number, required: true, index: true },
+  balanceUsd: { type: Number, required: true, index: true }, // balance in the demo's own currency (see currency)
+  currency: { type: String, default: 'USD' }, // 'USD' or 'NGN' (Exness naira demos match challenge sizes 1:1)
   status: { type: String, enum: ['free', 'assigned', 'used', 'broken'], default: 'free', index: true },
   account: ref('TradingAccount'),
   assignedAt: Date,

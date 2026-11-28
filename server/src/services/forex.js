@@ -19,6 +19,13 @@ export const provider = () => (config.mt5Bridge.url ? 'bridge' : config.metaapi.
 export const mockMode = () => provider() === 'mock'
 export const targetUsd = (sizeNgn) => Math.round(sizeNgn / config.usdNgn)
 const TOLERANCE = 0.03 // a slot fits a challenge when its balance is within 3% of the target
+// Exness demos can be in US dollars or in naira. A naira demo matches its challenge size 1:1 (₦50,000 demo = ₦50K
+// challenge); a dollar demo matches at USD_NGN_RATE. ("balanceUsd" on a slot is its balance in its own currency.)
+export const wantFor = (sizeNgn, currency) => (currency === 'NGN' ? sizeNgn : targetUsd(sizeNgn))
+const fits = (balance, sizeNgn, currency) => { const w = wantFor(sizeNgn, currency); return balance >= w * (1 - TOLERANCE) && balance <= w * (1 + TOLERANCE) }
+const range = (w) => ({ $gte: w * (1 - TOLERANCE), $lte: w * (1 + TOLERANCE) })
+const fitQuery = (sizeNgn) => ({ $or: [{ currency: 'NGN', balanceUsd: range(sizeNgn) }, { currency: { $ne: 'NGN' }, balanceUsd: range(targetUsd(sizeNgn)) }] })
+const money = (n, currency) => (currency === 'NGN' ? `₦${Math.round(n).toLocaleString('en-NG')}` : `$${n}`)
 
 /* ---------- bridge ---------- */
 export async function bridge(path, body) {
@@ -66,16 +73,18 @@ export async function addSlots(rows) {
       if (!/^\d{5,12}$/.test(login)) throw new Error('MT5 login is numbers only')
       if (!row.password) throw new Error('Master password is required')
       let balanceUsd = Number(row.balanceUsd) || 0
+      let currency = String(row.currency || 'USD').toUpperCase()
       if (provider() === 'bridge') {
         const { account } = await bridge('/check', { login, password: row.password, server })
         if (!account.demo && !/trial|demo/i.test(account.server || server)) throw new Error(`Not a demo account (server ${account.server}). Only demo accounts go in the pool.`)
         if (!account.tradeAllowed) throw new Error('That password is read only. Use the master password.')
         if (account.equity !== account.balance) throw new Error('Account has open trades. Close them first.')
         balanceUsd = account.balance
+        currency = String(account.currency || currency).toUpperCase()
       }
       if (!balanceUsd) throw new Error('balanceUsd is required when no bridge is running')
-      const slot = await Mt5Slot.create({ login, server, balanceUsd, passwordSealed: seal(row.password), investorSealed: row.investorPassword ? seal(row.investorPassword) : undefined, note: row.note })
-      out.push({ login, server, balanceUsd, ok: true, id: slot._id })
+      const slot = await Mt5Slot.create({ login, server, balanceUsd, currency, passwordSealed: seal(row.password), investorSealed: row.investorPassword ? seal(row.investorPassword) : undefined, note: row.note })
+      out.push({ login, server, balanceUsd, currency, ok: true, id: slot._id })
     } catch (e) {
       out.push({ login, server, ok: false, error: e.code === 11000 ? 'Already in the pool' : e.message })
     }
@@ -93,6 +102,7 @@ export async function recycleSlot(id) {
     const { account, positions } = await bridge('/snapshot', { login: s.login, password: open(s.passwordSealed), server: s.server, since: Math.floor(Date.now() / 1000) })
     if (positions.length) throw bad('Close the open trades on this demo first')
     s.balanceUsd = account.balance
+    if (account.currency) s.currency = String(account.currency).toUpperCase()
   }
   s.status = 'free'
   s.account = undefined
@@ -106,15 +116,14 @@ export async function recycleSlot(id) {
 // minus accounts already bought and waiting for one. A size at 0 is sold out until more demos are added.
 export async function forexAvailability(sizes) {
   const [slots, waiting, paying] = await Promise.all([
-    Mt5Slot.find({ status: 'free' }).select('balanceUsd').lean(),
+    Mt5Slot.find({ status: 'free' }).select('balanceUsd currency').lean(),
     TradingAccount.find({ market: 'forex', status: { $in: ['provisioning', 'awaiting_link'] } }).select('size').lean(),
     // a crypto payment in progress holds its demo for an hour, so two buyers can't pay for the last one
     Purchase.find({ market: 'forex', status: 'pending', provider: 'paykassa', createdAt: { $gte: new Date(Date.now() - 3600e3) } }).select('size').lean(),
   ])
   const out = {}
   for (const size of sizes) {
-    const want = targetUsd(size)
-    const free = slots.filter((s) => s.balanceUsd >= want * (1 - TOLERANCE) && s.balanceUsd <= want * (1 + TOLERANCE)).length
+    const free = slots.filter((s) => fits(s.balanceUsd, size, s.currency)).length
     out[size] = Math.max(0, free - waiting.filter((w) => w.size === size).length - paying.filter((x) => x.size === size).length)
   }
   return out
@@ -127,8 +136,9 @@ export async function poolSummary() {
   ])
   const by = {}
   for (const s of slots) {
-    const k = Math.round(s.balanceUsd)
-    by[k] ??= { balanceUsd: k, free: 0, assigned: 0, used: 0, broken: 0 }
+    const cur = s.currency === 'NGN' ? 'NGN' : 'USD'
+    const k = `${cur}:${Math.round(s.balanceUsd)}`
+    by[k] ??= { balanceUsd: Math.round(s.balanceUsd), currency: cur, sizeNgn: cur === 'NGN' ? Math.round(s.balanceUsd) : Math.round(s.balanceUsd * config.usdNgn), free: 0, assigned: 0, used: 0, broken: 0 }
     by[k][s.status]++
   }
   return {
@@ -142,14 +152,14 @@ export async function poolSummary() {
 
 /** Give a forex account a free demo of the right balance. Returns true when assigned. */
 export async function assignSlot(acct, onlyId) {
-  const want = targetUsd(acct.size)
   for (let attempt = 0; attempt < (onlyId ? 1 : 5); attempt++) {
     const slot = await Mt5Slot.findOneAndUpdate(
-      onlyId ? { _id: onlyId, status: 'free' } : { status: 'free', balanceUsd: { $gte: want * (1 - TOLERANCE), $lte: want * (1 + TOLERANCE) } },
+      onlyId ? { _id: onlyId, status: 'free' } : { status: 'free', ...fitQuery(acct.size) },
       { $set: { status: 'assigned', account: acct._id, assignedAt: new Date() } },
       { sort: { createdAt: 1 }, new: true },
     ).select('+passwordSealed +investorSealed')
     if (!slot) return false
+    const want = wantFor(acct.size, slot.currency)
     let startUsd = slot.balanceUsd
     if (provider() === 'bridge') {
       try {
@@ -166,7 +176,7 @@ export async function assignSlot(acct, onlyId) {
       login: slot.login, server: slot.server, provider: provider(), slot: slot._id,
       metaapiAccountId: provider() === 'mock' ? `mock_${slot.login}` : undefined,
       tradePasswordSealed: slot.passwordSealed,
-      fxRate: acct.size / startUsd, startUsd, linkedAt: new Date(), syncedTo: Math.floor(Date.now() / 1000),
+      fxRate: acct.size / startUsd, startUsd, currency: slot.currency === 'NGN' ? 'NGN' : 'USD', linkedAt: new Date(), syncedTo: Math.floor(Date.now() / 1000),
       state: provider() === 'mock' ? 'mock' : 'connected', lastError: null,
     }
     acct.status = 'active'
@@ -190,7 +200,7 @@ export async function assignPending() {
       if (!ok && a.status === 'provisioning') {
         a.status = 'awaiting_link'
         await a.save()
-        console.warn(`[forex] ${a.code} is waiting: no free $${targetUsd(a.size)} Exness demo in the pool`)
+        console.warn(`[forex] ${a.code} is waiting: no free Exness demo of ₦${a.size.toLocaleString('en-NG')} (or $${targetUsd(a.size)}) in the pool`)
       }
     }
   } finally { assigning = false }
@@ -206,8 +216,7 @@ export async function linkMt5(acct, { login, investorPassword, password, server 
   const slot = await Mt5Slot.findOne({ login: String(login), server })
   if (slot.status !== 'free' && String(slot.account) !== String(acct._id)) throw bad('That demo is already in use')
   if (String(slot.account) === String(acct._id)) return acct
-  const want = targetUsd(acct.size)
-  if (Math.abs(slot.balanceUsd - want) > want * TOLERANCE) throw bad(`Demo balance is $${slot.balanceUsd}, this challenge needs $${want}`)
+  if (!fits(slot.balanceUsd, acct.size, slot.currency)) throw bad(`Demo balance is ${money(slot.balanceUsd, slot.currency)}, this challenge needs ${money(wantFor(acct.size, slot.currency), slot.currency)}`)
   if (!(await assignSlot(acct, slot._id))) throw bad('That demo failed its check')
   return acct
 }
