@@ -72,6 +72,7 @@ const PurchaseSchema = new Schema({
   provider: { type: String, enum: ['paystack', 'paykassa', 'dev'], required: true },
   // PayKassa: what the buyer pays in crypto, and PayKassa's confirmation details
   payCoin: String, payCurrency: String, payAmount: Number,
+  payAddress: String, payTag: String, payTagName: String, payInvoice: String, payExpiresAt: Date,
   payTx: { transaction: String, hash: String, amount: Number, currency: String, system: String, partial: String, at: Date },
   test: { type: Boolean, default: false }, // admin test purchase: nothing charged, excluded from revenue
   reference: { type: String, unique: true, required: true },

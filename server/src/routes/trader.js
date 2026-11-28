@@ -72,8 +72,12 @@ r.post('/checkout', h(async (req, res) => {
   if (paykassaLive()) {
     const coin = PAYKASSA_COINS[d.coin] ? d.coin : 'usdt_trc20'
     const p = await Purchase.create({ ...base, total: q.total, provider: 'paykassa', payCoin: coin, payCurrency: PAYKASSA_COINS[coin].currency, payAmount: usdFor(q.total) })
-    try { return res.status(201).json({ purchase: p, payUrl: await paykassaCreate(p, coin) }) }
+    let pay
+    try { pay = await paykassaCreate(p, coin) }
     catch (e) { await Purchase.updateOne({ _id: p._id }, { $set: { status: 'failed' } }); console.error('[paykassa] create order', e.message); throw bad('Could not start the crypto payment. Please try again in a minute.') }
+    const expires = new Date(Date.now() + 3600e3)
+    await Purchase.updateOne({ _id: p._id }, { $set: { payAddress: pay.address, payTag: pay.tag, payTagName: pay.tagName, payInvoice: pay.invoice, payExpiresAt: expires } })
+    return res.status(201).json({ purchase: p, pay: { ...pay, amount: p.payAmount, expiresAt: expires } })
   }
   if (paystackLive()) {
     const p = await Purchase.create({ ...base, total: q.total, provider: 'paystack' })
@@ -102,7 +106,9 @@ r.get('/checkout/:ref', h(async (req, res) => {
     if (ok) p = await fulfil(p._id, ok.amount / 100)
   }
   // PayKassa orders are confirmed by PayKassa's notification; the page just polls this until it is paid.
-  res.json({ purchase: p, account: p.account ? await TradingAccount.findById(p.account) : null })
+  const coin = PAYKASSA_COINS[p.payCoin]
+  const pay = p.provider === 'paykassa' && p.payAddress && coin ? { address: p.payAddress, tag: p.payTag || '', tagName: p.payTagName || '', amount: p.payAmount, currency: p.payCurrency, network: coin.network, label: coin.label, explorer: coin.explorer, expiresAt: p.payExpiresAt, received: p.payTx?.amount || 0 } : null
+  res.json({ purchase: p, pay, account: p.account ? await TradingAccount.findById(p.account) : null })
 }))
 
 /* ---------- accounts ---------- */

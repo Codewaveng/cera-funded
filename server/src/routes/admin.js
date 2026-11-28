@@ -6,6 +6,7 @@ import { linkMt5, syncAccount, addSlots, recycleSlot, poolSummary, provider, bri
 import { Mt5Slot } from '../models/index.js'
 import { notify } from '../services/risk.js'
 import { paymentSettingsView, savePaymentSettings } from '../services/settings.js'
+import { paykassaTest } from '../services/paykassa.js'
 
 const r = Router()
 r.use(auth, adminOnly)
@@ -86,6 +87,7 @@ r.post('/payouts/:ref/:action', h(async (req, res) => {
 
 /* ---------- Payments: free-checkout switch and PayKassa keys ---------- */
 r.get('/settings/payments', h(async (req, res) => res.json(paymentSettingsView())))
+r.post('/settings/payments/test', h(async (req, res) => res.json(await paykassaTest())))
 // The public IP this server uses for outgoing calls (what PayKassa sees), for PayKassa's "allowed IP addresses".
 r.get('/settings/outbound-ip', h(async (req, res) => {
   const ask = async (url, pick) => { try { const r = await fetch(url, { signal: AbortSignal.timeout(6000) }); return pick(await r.text()) } catch { return null } }

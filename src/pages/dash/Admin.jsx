@@ -214,8 +214,10 @@ function Payments() {
           </div>
           {d.paykassa.keyUnreadable && <div className="rounded-lg bg-red-50 px-3 py-2 text-[13px] text-red-700">The saved password can't be read on this server (different SECRETS_KEY). Enter it again.</div>}
           <label className="flex items-center gap-2 text-[13.5px]"><input type="checkbox" checked={form.test} onChange={(e) => setForm({ ...form, test: e.target.checked })} className="accent-brand-500" />Test mode (PayKassa test payments, no real money)</label>
+          {d.lastPaykassa?.error && <div className="rounded-lg bg-red-50 px-3 py-2 text-[13px] text-red-700">Last PayKassa error ({when(d.lastPaykassa.at)}): {d.lastPaykassa.error}</div>}
           <div className="flex flex-wrap gap-2">
             <button disabled={busy} className="btn btn-md btn-primary">{busy ? 'Saving…' : 'Save'}</button>
+            {live && <button type="button" disabled={busy} onClick={async () => { setBusy(true); setMsg(null); try { const t = await post('/admin/settings/payments/test'); setMsg({ ok: t.ok, t: t.message }); s.reload() } catch (e) { setMsg({ ok: false, t: e.message }) } finally { setBusy(false) } }} className="btn btn-md btn-ghost">Test connection</button>}
             {d.paykassa.hasKey && <button type="button" disabled={busy} onClick={() => confirm('Remove the saved PayKassa password? Crypto payments stop until you add it again.') && save({ clearKey: true, sciId: '' }, 'PayKassa disconnected')} className="btn btn-md btn-ghost text-red-600">Disconnect</button>}
           </div>
           <p className="text-[12.5px] text-ink-4">The password is stored encrypted and is never shown again. {d.paykassa.source === 'environment' && 'Currently using the PAYKASSA_* values from Render; saving here overrides them.'}{d.updatedBy && ` Last changed by ${d.updatedBy}, ${when(d.updatedAt)}.`}</p>

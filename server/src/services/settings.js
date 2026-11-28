@@ -49,6 +49,10 @@ export function freeCheckout() {
   return !(c.sciId && c.sciKey) && !config.paystack.secret
 }
 
+// Last answer from PayKassa, so Admin > Payments can show why checkout failed (kept in memory per server).
+let lastPk = { error: null, at: null }
+export function recordPaykassaResult(error) { lastPk = { error: error || null, at: new Date() } }
+
 /** What the admin page shows. The password itself never leaves the server. */
 export function paymentSettingsView() {
   const c = paykassaCreds()
@@ -66,6 +70,7 @@ export function paymentSettingsView() {
       fail: `${config.clientOrigin}/dashboard/new-challenge`,
     },
     updatedAt: doc?.updatedAt || null, updatedBy: doc?.updatedBy || null,
+    lastPaykassa: lastPk,
   }
 }
 
