@@ -18,7 +18,8 @@ r.get('/overview', h(async (req, res) => {
   res.json({ users, active, breached, funded, payoutsInReview: review, revenue: revenue[0]?.total || 0 })
 }))
 
-r.get('/users', h(async (req, res) => res.json({ users: await User.find().sort({ createdAt: -1 }).limit(200).lean() })))
+// .lean() skips the model's toJSON, so drop password hashes and reset tokens explicitly
+r.get('/users', h(async (req, res) => res.json({ users: await User.find().select('-passwordHash -resetToken -resetTokenExpires -__v').sort({ createdAt: -1 }).limit(200).lean() })))
 
 r.post('/users/:id/kyc', h(async (req, res) => {
   const d = parse(z.object({ status: z.enum(['approved', 'rejected']), note: z.string().optional() }), req.body)

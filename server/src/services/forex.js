@@ -102,6 +102,22 @@ export async function recycleSlot(id) {
   return s
 }
 
+// How many forex challenges of each size can still be sold right now: free demos at that balance,
+// minus accounts already bought and waiting for one. A size at 0 is sold out until more demos are added.
+export async function forexAvailability(sizes) {
+  const [slots, waiting] = await Promise.all([
+    Mt5Slot.find({ status: 'free' }).select('balanceUsd').lean(),
+    TradingAccount.find({ market: 'forex', status: { $in: ['provisioning', 'awaiting_link'] } }).select('size').lean(),
+  ])
+  const out = {}
+  for (const size of sizes) {
+    const want = targetUsd(size)
+    const free = slots.filter((s) => s.balanceUsd >= want * (1 - TOLERANCE) && s.balanceUsd <= want * (1 + TOLERANCE)).length
+    out[size] = Math.max(0, free - waiting.filter((w) => w.size === size).length)
+  }
+  return out
+}
+
 export async function poolSummary() {
   const [slots, waiting] = await Promise.all([
     Mt5Slot.find().sort({ balanceUsd: 1, createdAt: 1 }).lean(),

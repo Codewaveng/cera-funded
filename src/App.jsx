@@ -22,6 +22,7 @@ import { RequireAuth } from './lib/auth'
 const Overview = lazy(() => import('./pages/dash/Overview'))
 const AccountDetail = lazy(() => import('./pages/dash/AccountDetail'))
 const NewChallenge = lazy(() => import('./pages/dash/NewChallenge'))
+const Admin = lazy(() => import('./pages/dash/Admin'))
 const pick = (name) => lazy(() => import('./pages/dash/DashPages').then((m) => ({ default: m[name] })))
 const DashPayouts = pick('DashPayouts')
 const Certificates = pick('Certificates')
@@ -79,6 +80,7 @@ export default function App() {
           <Route path="journal" element={<Journal />} />
           <Route path="calendar" element={<Calendar />} />
           <Route path="new-challenge" element={<NewChallenge />} />
+          <Route path="admin" element={<Admin />} />
           <Route path="payouts" element={<DashPayouts />} />
           <Route path="certificates" element={<Certificates />} />
           <Route path="kyc" element={<Kyc />} />

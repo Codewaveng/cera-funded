@@ -9,7 +9,7 @@ import { MARKET_PLANS, MARKET_INFO, SIZES, fmtSize, fmtMoney } from '../../data/
 import { Coin, Pair } from '../../components/Icons'
 import { PlatformIcon } from './Overview'
 import { post } from '../../lib/api'
-import { useAuth } from '../../lib/auth'
+import { useAuth, useApi } from '../../lib/auth'
 
 const PLAN_ORDER = ['two-step', 'one-step', 'instant']
 const METHODS = [['card', 'Card', CreditCard, 'Visa, Mastercard, Verve'], ['bank', 'Bank transfer', Landmark, 'Naira · instant confirmation'], ['crypto', 'Crypto', Bitcoin, 'USDT, USDC, BTC, ETH']]
@@ -47,6 +47,11 @@ export default function NewChallenge() {
   const [payErr, setPayErr] = useState('')
   const [created, setCreated] = useState(null)
   const isAdmin = user?.role === 'admin'
+  // Forex sizes need a free Exness demo; sizes at 0 are sold out. Refreshes every 30 s.
+  const { data: av } = useApi('/plans/availability', { poll: 30000 })
+  const free = !!av?.freeCheckout
+  const soldOut = (s) => market === 'forex' && !!av && !(av.forex?.[s] > 0)
+  const blocked = soldOut(size)
   const pay = async (test = false) => {
     setPaying(true); setPayErr('')
     try {
@@ -94,12 +99,13 @@ export default function NewChallenge() {
               <Panel title="3. Account size">
                 <div className="grid grid-cols-3 gap-2 md:grid-cols-6">
                   {SIZES.map((s) => (
-                    <button key={s} onClick={() => setSize(s)} className={`rounded-xl border py-3 text-center transition ${s === size ? 'border-brand-500 bg-brand-50 text-brand-700 ring-4 ring-brand-500/10' : 'border-line hover:border-ink/20'}`}>
+                    <button key={s} disabled={soldOut(s)} onClick={() => setSize(s)} className={`rounded-xl border py-3 text-center transition disabled:cursor-not-allowed disabled:opacity-45 ${s === size && !soldOut(s) ? 'border-brand-500 bg-brand-50 text-brand-700 ring-4 ring-brand-500/10' : 'border-line hover:border-ink/20'}`}>
                       <div className="num font-semibold">{fmtSize(s)}</div>
-                      <div className="num text-[12px] text-ink-4">{fmtMoney(p.prices[s])}</div>
+                      <div className="num text-[12px] text-ink-4">{soldOut(s) ? 'Sold out' : free ? 'Free' : fmtMoney(p.prices[s])}</div>
                     </button>
                   ))}
                 </div>
+                {blocked && <div className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-[13px] text-amber-800">{fmtSize(size)} forex accounts are sold out right now. Pick another size, or check back soon.</div>}
               </Panel>
               <Panel title="4. Platform">
                 <div className="grid grid-cols-2 gap-2">
@@ -134,7 +140,7 @@ export default function NewChallenge() {
                   {method === 'card' && 'You’ll enter card details on our payment partner’s secure page. Cera Funded never sees or stores your card number.'}
                   {method === 'bank' && `You’ll get a one time naira account number for ${fmtMoney(total)}. Your challenge starts as soon as the transfer lands.`}
                   {method === 'crypto' && 'You’ll get a wallet address and QR code. Payments confirm after 1 network confirmation.'}
-                  <div className="mt-2 text-[12px] text-ink-4">Paystack is not connected yet, so this test checkout confirms instantly with no charge.</div>
+                  {free && <div className="mt-2 text-[12px] font-semibold text-brand-600">Launch period: challenges are free, so nothing will be charged.</div>}
                 </div>
               </Panel>
             </motion.div>
@@ -174,16 +180,17 @@ export default function NewChallenge() {
                 <div className="mt-5 space-y-2 border-t border-line pt-4 text-[14px]">
                   <div className="flex justify-between"><span className="text-ink-3">Challenge fee</span><span className="num">{fmtMoney(price)}</span></div>
                   {applied && <div className="flex justify-between text-brand-600"><span>Discount</span><span className="num">({fmtMoney(discount)})</span></div>}
-                  <div className="flex justify-between pt-2 text-[17px] font-semibold"><span>Total</span><span className="num">{fmtMoney(total)}</span></div>
+                  <div className="flex justify-between pt-2 text-[17px] font-semibold"><span>Total</span><span className="num">{free ? <><s className="mr-2 text-[14px] font-normal text-ink-4">{fmtMoney(total)}</s>₦0</> : fmtMoney(total)}</span></div>
+                  {free && <div className="text-[12.5px] text-brand-600">Free during our launch. No card needed.</div>}
                 </div>
                 {step === 0 ? (
-                  <button onClick={() => setStep(1)} className="btn btn-lg btn-primary mt-5 w-full">Continue to checkout <ArrowRight size={18} /></button>
+                  <button disabled={blocked} onClick={() => setStep(1)} className="btn btn-lg btn-primary mt-5 w-full disabled:opacity-50">{blocked ? 'Sold out' : <>Continue to checkout <ArrowRight size={18} /></>}</button>
                 ) : (
                   <>
                     <label className="mt-5 flex items-start gap-2 text-[12.5px] text-ink-3"><input type="checkbox" defaultChecked className="mt-0.5 accent-brand-500" />I agree to the Terms and Refund Policy and understand all accounts are simulated.</label>
                     {payErr && <div className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-[13px] text-red-700">{payErr}</div>}
-                    <button disabled={paying} onClick={() => pay(false)} className="btn btn-lg btn-primary mt-4 w-full"><Lock size={16} />{paying ? 'Processing' : `Pay ${fmtMoney(total)}`}</button>
-                    {isAdmin && (
+                    <button disabled={paying || blocked} onClick={() => pay(false)} className="btn btn-lg btn-primary mt-4 w-full"><Lock size={16} />{paying ? 'Processing' : blocked ? 'Sold out' : free ? 'Get my challenge free' : `Pay ${fmtMoney(total)}`}</button>
+                    {isAdmin && !free && (
                       <button disabled={paying} onClick={() => pay(true)} className="btn btn-md btn-ghost mt-2 w-full border border-dashed border-amber-400 text-amber-700">
                         {paying ? 'Processing' : 'Admin test purchase · no payment'}
                       </button>

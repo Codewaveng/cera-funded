@@ -33,7 +33,9 @@ const TITLES = {
   '/dashboard': 'Trader Desk', '/dashboard/accounts': 'Accounts', '/dashboard/new-challenge': 'Buy challenge', '/dashboard/terminal': 'Terminal',
   '/dashboard/journal': 'Trade journal', '/dashboard/calendar': 'Economic calendar', '/dashboard/payouts': 'Payouts', '/dashboard/affiliate': 'Affiliate',
   '/dashboard/certificates': 'Certificates', '/dashboard/kyc': 'Verification', '/dashboard/notifications': 'Notifications', '/dashboard/settings': 'Settings',
+  '/dashboard/admin': 'Admin',
 }
+const ADMIN_GROUP = ['Admin', [['/dashboard/admin', 'Admin console', ShieldCheck]]]
 
 function Sidebar() {
   const { user, logout } = useAuth()
@@ -44,7 +46,7 @@ function Sidebar() {
     <div className="flex h-full flex-col bg-night text-white">
       <Link to="/" className="px-5 py-5"><Logo size={28} dark /></Link>
       <nav className="flex-1 space-y-5 overflow-y-auto px-3 pb-4">
-        {GROUPS.map(([g, links]) => (
+        {(user?.role === 'admin' ? [ADMIN_GROUP, ...GROUPS] : GROUPS).map(([g, links]) => (
           <div key={g || 'main'}>
             {g && <div className="px-3 pb-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-white/30">{g}</div>}
             <div className="space-y-0.5">

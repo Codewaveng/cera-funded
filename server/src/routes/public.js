@@ -5,12 +5,16 @@ import { h, notFound } from '../lib/http.js'
 import { MARKET_PLANS, MARKET_INFO, SIZES, quote } from '../services/plans.js'
 import { TRADABLE, market, candles, l2Book, source } from '../services/hyperliquid.js'
 import { paystackSignatureOk, fulfil } from '../services/provisioning.js'
+import { forexAvailability } from '../services/forex.js'
+import { config } from '../config.js'
 
 const r = Router()
 
 r.get('/health', (req, res) => res.json({ ok: true, prices: source }))
 
 r.get('/plans', (req, res) => res.json({ sizes: SIZES, markets: MARKET_INFO, plans: MARKET_PLANS }))
+// Forex sizes that can be bought right now (each needs a free Exness demo), and whether checkout is free.
+r.get('/plans/availability', h(async (req, res) => res.json({ forex: await forexAvailability(SIZES), freeCheckout: config.freeCheckout })))
 r.get('/quote', (req, res) => {
   const q = quote({ market: req.query.market, model: req.query.model, size: Number(req.query.size), promoCode: req.query.promo })
   if (!q) return res.status(400).json({ error: 'Unknown plan' })

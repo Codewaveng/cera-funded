@@ -23,6 +23,8 @@ export const config = {
   // Only one instance should hand out MT5 demos and sync them: the one that can reach the MT5 bridge.
   // Off on Render by default (the bridge runs on the Windows PC/VPS); FOREX_WORKER=true turns it on.
   forexWorker: process.env.FOREX_WORKER ? process.env.FOREX_WORKER === 'true' : !onRender,
+  // Launch period: every challenge is free (no payment taken). Set FREE_CHECKOUT=false to start charging.
+  freeCheckout: process.env.FREE_CHECKOUT !== 'false',
   mongoUri: process.env.MONGODB_URI || '', // empty in dev = start a local mongod automatically
   jwtSecret: required('JWT_SECRET', 'dev-only-secret-change-me'),
   // Account balances are naira; crypto contracts are priced in USD.
