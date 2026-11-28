@@ -128,7 +128,6 @@ const TradingAccountSchema = new Schema({
     fxRate: Number,
     startUsd: Number, // demo starting balance in its own currency
     currency: String, // demo currency: 'USD' or 'NGN'
-    startUsd: Number,
     linkedAt: Date,
     state: String,
     lastError: String,

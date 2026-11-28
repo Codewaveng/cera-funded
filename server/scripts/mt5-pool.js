@@ -14,6 +14,7 @@ import { addSlots, recycleSlot, poolSummary, targetUsd } from '../src/services/f
 import { SIZES } from '../src/services/plans.js'
 
 const [cmd = 'list', arg] = process.argv.slice(2)
+const money = (n, c) => `${c === 'NGN' ? '₦' : '$'}${Number(n).toLocaleString('en-US')}`
 await connectDb()
 try {
   if (cmd === 'add') {
@@ -29,12 +30,12 @@ try {
     for (const [n, row] of rows.entries()) {
       console.log(`  checking ${n + 1}/${rows.length}  ${row.login} on ${row.server} ...`)
       const [r] = await addSlots([row])
-      log(r.ok ? `  added   ${r.login}  ${r.server}  $${r.balanceUsd}` : `  skipped ${r.login}  ${r.error}`)
+      log(r.ok ? `  added   ${r.login}  ${r.server}  ${money(r.balanceUsd, r.currency)}` : `  skipped ${r.login}  ${r.error}`)
     }
   } else if (cmd === 'recycle' || cmd === 'retire') {
     const s = await Mt5Slot.findOne({ login: String(arg) })
     if (!s) throw new Error(`No demo ${arg} in the pool`)
-    if (cmd === 'recycle') console.log(`  ${arg} is free again at $${(await recycleSlot(s._id)).balanceUsd}`)
+    if (cmd === 'recycle') { const r = await recycleSlot(s._id); console.log(`  ${arg} is free again at ${money(r.balanceUsd, r.currency)}`) }
     else { if (s.status === 'assigned') throw new Error('Still assigned to a live account'); s.status = 'broken'; s.note = 'retired'; await s.save(); console.log(`  ${arg} retired`) }
   }
   const p = await poolSummary()
