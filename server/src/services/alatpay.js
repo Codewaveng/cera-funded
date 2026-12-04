@@ -137,8 +137,9 @@ export async function checkBankOrder(p, { force = false } = {}) {
   if (!force && Date.now() - (lastCheck.get(key) || 0) < 8000) return { ok: false, reason: 'checked recently' }
   lastCheck.set(key, Date.now())
   const t = await bankStatus(p.bank.transactionId)
-  if (!OK_STATUS.has(t.status)) return { ok: false, reason: `payment is ${t.status || 'not received yet'}` }
+  if (!OK_STATUS.has(t.status)) return { ok: false, code: 'not_received', reason: `payment is ${t.status || 'not received yet'}` }
   const out = await settle(p, t)
+  if (!out.ok) Object.assign(out, { code: t.amount + 1 < p.total ? 'short' : 'rejected', received: t.amount })
   if (out.ok) console.log(`[alatpay] ${p.reference} paid by bank transfer`)
   else console.warn(`[alatpay] ${p.reference} NOT fulfilled: ${out.reason}`)
   return out

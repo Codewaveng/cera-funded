@@ -114,13 +114,14 @@ const bankView = (p) => p.bank?.accountNumber ? { accountNumber: p.bank.accountN
 r.post('/checkout/:ref/alatpay', h(async (req, res) => {
   const p = await Purchase.findOne({ reference: req.params.ref, user: req.user._id })
   if (!p || p.provider !== 'alatpay') throw notFound()
-  let note = ''
+  // check: { result: 'paid' | 'not_received' | 'short' | 'rejected' | 'unreachable', received?, at }
+  let check = { result: 'paid', at: new Date() }
   if (p.status === 'pending') {
-    try { const out = await checkBankOrder(p, { force: true }); if (!out.ok) note = 'We have not received the transfer yet. Bank transfers usually land within a few minutes; this page updates by itself.' }
-    catch (e) { console.warn('[alatpay] status', e.message); note = 'We could not reach ALATPay just now. Your payment is safe; this page keeps checking.' }
+    try { const out = await checkBankOrder(p, { force: true }); if (!out.ok) check = { result: out.code || 'not_received', received: out.received || 0, at: new Date() } }
+    catch (e) { console.warn('[alatpay] status', e.message); check = { result: 'unreachable', at: new Date() } }
   }
   const done = await Purchase.findById(p._id)
-  res.json({ purchase: done, note, account: done.account ? await TradingAccount.findById(done.account) : null })
+  res.json({ purchase: done, check, account: done.account ? await TradingAccount.findById(done.account) : null })
 }))
 
 // Completes an order without payment: in local development, or an admin's test order on the live site.

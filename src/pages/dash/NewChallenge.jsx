@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Link, useSearchParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Check, Lock, ArrowRight, ArrowLeft, PartyPopper, Tag, Loader2, Copy } from 'lucide-react'
+import { Check, Lock, ArrowRight, ArrowLeft, PartyPopper, Tag, Loader2, Copy, AlertCircle } from 'lucide-react'
 import QRCode from 'qrcode'
 import { DashTitle, Panel } from './DashLayout'
 import { Segmented } from '../../components/PlanPicker'
@@ -79,6 +80,42 @@ function PayScreen({ info, orderRef, onCancel }) {
   )
 }
 
+// Popup after "I've sent the money" when the bank hasn't shown the transfer yet: says plainly what we checked, and lets them check again.
+function PaymentCheckModal({ check, info, busy, onRetry, onClose }) {
+  const [now, setNow] = useState(Date.now())
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t) }, [])
+  const wait = Math.max(0, Math.ceil((new Date(check.at).getTime() + 10000 - now) / 1000))
+  const at = new Date(check.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+  const amt = fmtMoney(info.amount)
+  const C = {
+    not_received: ['Payment not received yet', `We checked with the bank at ${at} and no transfer of ${amt} to ${info.accountNumber} (${info.bankName}) has arrived yet.`,
+      ["If you haven't sent it yet, send it now and then check again.", 'If your bank app says it went through, give it a minute or two: transfers can take up to 5 minutes to land.', `Make sure you sent exactly ${amt} to ${info.accountNumber}, account name ${info.accountName}.`]],
+    short: ['Amount is less than the order', `We received ${fmtMoney(check.received)}, but this order is ${amt}.`,
+      [`Send the remaining ${fmtMoney(Math.max(0, info.amount - check.received))} to the same account number, then check again.`, 'Or message support with your order number and we will sort it out.']],
+    rejected: ['We could not match this payment', 'A transfer arrived but it could not be matched to this order.',
+      ['Message support with your order number and your bank receipt, and we will sort it out quickly.']],
+    unreachable: ["Couldn't reach the bank just now", `We couldn't get an answer from the bank at ${at}. This is a delay on the bank's side, and your money is safe.`,
+      ['Check again in a moment. This page also keeps checking by itself.']],
+  }[check.result] || ['Payment not received yet', `We checked at ${at} and no transfer has arrived yet.`, []]
+  const red = check.result === 'not_received' || check.result === 'short'
+  return createPortal(
+    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} className="fixed inset-0 z-50 grid place-items-center bg-ink/50 p-4 backdrop-blur-sm">
+      <motion.div initial={{ opacity: 0, y: 16, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 10, scale: 0.97 }} transition={{ type: 'spring', stiffness: 380, damping: 30 }} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" className="card w-full max-w-md p-6">
+        <motion.div initial={{ rotate: -8 }} animate={{ rotate: [0, -8, 8, -5, 5, 0] }} transition={{ duration: 0.5 }} className={`mx-auto grid h-14 w-14 place-items-center rounded-full ${red ? 'bg-red-50 text-red-600' : 'bg-amber-50 text-amber-600'}`}><AlertCircle size={28} /></motion.div>
+        <h3 className="mt-4 text-center text-lg font-semibold">{C[0]}</h3>
+        <p className="mt-2 text-center text-[14px] text-ink-3">{C[1]}</p>
+        {C[2].length > 0 && <ul className="mt-4 space-y-2 rounded-xl bg-mist p-4 text-[13px] text-ink-2">{C[2].map((x) => <li key={x}>• {x}</li>)}</ul>}
+        <div className="mt-5 grid gap-2">
+          <button disabled={busy || wait > 0} onClick={onRetry} className="btn btn-md btn-primary w-full font-bold">{busy ? <><Loader2 size={15} className="animate-spin" />Checking with the bank…</> : wait > 0 ? `Check again in ${wait}s` : 'Check again'}</button>
+          <button onClick={onClose} className="btn btn-md btn-ghost w-full">Close, I'll wait</button>
+        </div>
+        <p className="mt-3 text-center text-[12px] text-ink-4">You don't need to stay here: your challenge is created by itself as soon as the money lands.</p>
+      </motion.div>
+    </motion.div>,
+    document.body,
+  )
+}
+
 // Naira: bank transfer to a one-off account number made for this order by ALATPay. No popup.
 // A live screen: 30-minute countdown ring, steps that move as the payment progresses, and a live "checked Xs ago" pulse.
 function BankScreen({ info, orderRef, note, checkedAt, onSent, onCancel, onRestart }) {
@@ -87,6 +124,7 @@ function BankScreen({ info, orderRef, note, checkedAt, onSent, onCancel, onResta
   const sentKey = `cera_sent_${orderRef}`
   const [sent, setSent] = useState(() => { try { return sessionStorage.getItem(sentKey) === '1' } catch { return false } })
   const [copiedAll, setCopiedAll] = useState(false)
+  const [check, setCheck] = useState(null) // result of the last "I've sent the money" check, shown as a popup
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t) }, [])
   const end = new Date(info.expiresAt).getTime()
   const start = info.createdAt ? new Date(info.createdAt).getTime() : end - 30 * 60e3
@@ -99,7 +137,8 @@ function BankScreen({ info, orderRef, note, checkedAt, onSent, onCancel, onResta
   const R = 44, C = 2 * Math.PI * R
   const markSent = async () => {
     setSent(true); try { sessionStorage.setItem(sentKey, '1') } catch {}
-    setBusy(true); try { await onSent() } finally { setBusy(false) }
+    setBusy(true)
+    try { const c = await onSent(); setCheck(c && c.result !== 'paid' ? c : null) } finally { setBusy(false) }
   }
   const copyAll = () => navigator.clipboard?.writeText(`Bank: ${info.bankName}\nAccount number: ${info.accountNumber}\nAccount name: ${info.accountName}\nAmount: ₦${Number(info.amount).toLocaleString('en-NG')}`).then(() => { setCopiedAll(true); setTimeout(() => setCopiedAll(false), 1600) })
   const steps = [
@@ -122,6 +161,7 @@ function BankScreen({ info, orderRef, note, checkedAt, onSent, onCancel, onResta
         {sent && <button disabled={busy} onClick={markSent} className="btn btn-md btn-ghost">{busy ? 'Checking…' : 'Check my transfer'}</button>}
       </div>
       <div className="num mt-5 text-[12.5px] text-ink-4">Order {orderRef}</div>
+      <AnimatePresence>{check && <PaymentCheckModal check={check} info={info} busy={busy} onRetry={markSent} onClose={() => setCheck(null)} />}</AnimatePresence>
     </motion.div>
   )
 
@@ -173,6 +213,7 @@ function BankScreen({ info, orderRef, note, checkedAt, onSent, onCancel, onResta
           ))}
         </ol>
       </div>
+      <AnimatePresence>{check && <PaymentCheckModal check={check} info={info} busy={busy} onRetry={markSent} onClose={() => setCheck(null)} />}</AnimatePresence>
     </motion.div>
   )
 }
@@ -214,8 +255,11 @@ export default function NewChallenge() {
   const forget = () => { try { sessionStorage.removeItem('cera_pending_ref') } catch {} setWaitRef(null); setPayInfo(null); setBank(null); setWaitNote('') }
   // "I've sent the money": ask the server to check with ALATPay right away
   const checkBank = async () => {
-    try { const r = await post(`/checkout/${waitRef}/alatpay`); setCheckedAt(Date.now()); if (r.purchase?.status === 'paid') { forget(); setCreated(r.account); setStep(2) } else setWaitNote(r.note || '') }
-    catch (e) { setWaitNote(e.message) }
+    try {
+      const r = await post(`/checkout/${waitRef}/alatpay`); setCheckedAt(Date.now())
+      if (r.purchase?.status === 'paid') { forget(); setCreated(r.account); setStep(2); return { result: 'paid' } }
+      return r.check || { result: 'not_received', at: new Date() }
+    } catch { return { result: 'unreachable', at: new Date() } }
   }
   useEffect(() => {
     if (!waitRef) return
