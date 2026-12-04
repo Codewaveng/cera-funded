@@ -26,16 +26,17 @@ const GROUPS = [
   [null, [['/dashboard', 'Trader Desk', LayoutGrid, true], ['/dashboard/accounts', 'Accounts', Layers], ['/dashboard/new-challenge', 'Buy challenge', PlusCircle]]],
   ['Trade', [['/dashboard/terminal', 'Terminal', CandlestickChart, false, 'HL'], ['/dashboard/journal', 'Trade journal', NotebookPen], ['/dashboard/calendar', 'Economic calendar', CalendarDays]]],
   ['Earn', [['/dashboard/payouts', 'Payouts', Wallet], ['/dashboard/affiliate', 'Affiliate', Users], ['/leaderboard', 'Leaderboard', Trophy]]],
-  ['Account', [['/dashboard/certificates', 'Certificates', Award], ['/dashboard/kyc', 'Verification', ShieldCheck], ['/dashboard/notifications', 'Notifications', Bell], ['/dashboard/settings', 'Settings', Settings]]],
+  ['Account', [['/dashboard/certificates', 'Certificates', Award], ['/dashboard/kyc', 'Verification', ShieldCheck], ['/dashboard/notifications', 'Notifications', Bell], ['/dashboard/support', 'Support', LifeBuoy], ['/dashboard/settings', 'Settings', Settings]]],
 ]
 
 const TITLES = {
   '/dashboard': 'Trader Desk', '/dashboard/accounts': 'Accounts', '/dashboard/new-challenge': 'Buy challenge', '/dashboard/terminal': 'Terminal',
   '/dashboard/journal': 'Trade journal', '/dashboard/calendar': 'Economic calendar', '/dashboard/payouts': 'Payouts', '/dashboard/affiliate': 'Affiliate',
   '/dashboard/certificates': 'Certificates', '/dashboard/kyc': 'Verification', '/dashboard/notifications': 'Notifications', '/dashboard/settings': 'Settings',
-  '/dashboard/admin': 'Admin',
+  '/dashboard/admin': 'Admin', '/dashboard/manager': 'Affiliate manager', '/dashboard/support': 'Support',
 }
-const ADMIN_GROUP = ['Admin', [['/dashboard/admin', 'Admin console', ShieldCheck]]]
+const ADMIN_GROUP = ['Admin', [['/dashboard/admin', 'Admin console', ShieldCheck], ['/dashboard/manager', 'Affiliate manager', Users]]]
+const MANAGER_GROUP = ['Manage', [['/dashboard/manager', 'Affiliate manager', Users]]]
 
 function Sidebar() {
   const { user, logout } = useAuth()
@@ -46,7 +47,7 @@ function Sidebar() {
     <div className="flex h-full flex-col bg-night text-white">
       <Link to="/" className="px-5 py-5"><Logo size={28} dark /></Link>
       <nav className="flex-1 space-y-5 overflow-y-auto px-3 pb-4">
-        {(user?.role === 'admin' ? [ADMIN_GROUP, ...GROUPS] : GROUPS).map(([g, links]) => (
+        {(user?.role === 'admin' ? [ADMIN_GROUP, ...GROUPS] : user?.role === 'affiliate_manager' ? [MANAGER_GROUP, ...GROUPS] : GROUPS).map(([g, links]) => (
           <div key={g || 'main'}>
             {g && <div className="px-3 pb-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-white/30">{g}</div>}
             <div className="space-y-0.5">
@@ -111,7 +112,7 @@ export default function DashLayout() {
             </div>
             <div className="flex-1" />
             <span className="hidden items-center gap-2 rounded-full bg-mist px-3 py-1.5 text-[12.5px] text-ink-3 md:flex"><span className="h-1.5 w-1.5 animate-pulseDot rounded-full bg-brand-500" />Markets open · <span className="num font-bold text-ink">WAT 14:32</span></span>
-            <Link to="/contact" className="hidden h-10 items-center gap-2 rounded-full border border-line bg-white px-3 text-[13.5px] font-medium hover:bg-mist sm:flex"><LifeBuoy size={16} />Support</Link>
+            <Link to="/dashboard/support" className="hidden h-10 items-center gap-2 rounded-full border border-line bg-white px-3 text-[13.5px] font-medium hover:bg-mist sm:flex"><LifeBuoy size={16} />Support</Link>
             <Link to="/dashboard/new-challenge" className="btn btn-sm btn-dark hidden font-bold sm:inline-flex"><PlusCircle size={16} />New challenge</Link>
             <Link to="/dashboard/notifications" className="relative grid h-10 w-10 place-items-center rounded-full border border-line bg-white hover:bg-mist" aria-label="Notifications">
               <Bell size={18} /><span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-brand-500 ring-2 ring-white" />

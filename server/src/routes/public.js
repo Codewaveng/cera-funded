@@ -8,6 +8,9 @@ import { paystackSignatureOk, paystackLive, fulfil } from '../services/provision
 import { paykassaLive, paykassaConfirm, PAYKASSA_COINS } from '../services/paykassa.js'
 import { freeCheckout } from '../services/settings.js'
 import { forexAvailability } from '../services/forex.js'
+import { alatpayLive, signatureOk as alatSignatureOk, txData, lookup as alatLookup, settle as alatSettle } from '../services/alatpay.js'
+import { recordClick } from '../services/affiliates.js'
+import rateLimit from 'express-rate-limit'
 import { config } from '../config.js'
 
 const r = Router()
@@ -18,7 +21,8 @@ r.get('/plans', (req, res) => res.json({ sizes: SIZES, markets: MARKET_INFO, pla
 // Forex sizes that can be bought right now (each needs a free Exness demo), and whether checkout is free.
 r.get('/plans/availability', h(async (req, res) => res.json({
   forex: await forexAvailability(SIZES), freeCheckout: freeCheckout(), usdNgn: config.usdNgn,
-  payment: paykassaLive() ? 'paykassa' : paystackLive() ? 'paystack' : 'none',
+  payment: alatpayLive() ? 'alatpay' : paykassaLive() ? 'paykassa' : paystackLive() ? 'paystack' : 'none',
+  methods: [...(alatpayLive() ? ['naira'] : []), ...(paykassaLive() ? ['usdt'] : [])],
   coins: paykassaLive() ? Object.entries(PAYKASSA_COINS).map(([key, c]) => ({ key, label: c.label, note: c.note || '' })) : [],
 })))
 r.get('/quote', (req, res) => {
@@ -51,6 +55,30 @@ r.post('/webhooks/paystack', express.raw({ type: '*/*' }), h(async (req, res) =>
   }
   res.json({ ok: true })
 }))
+
+/* ---------- ALATPay webhook (set as the Webhook URL in the ALATPay dashboard) ---------- */
+// Signed with x-signature = base64(HMAC-SHA256(raw body, webhook secret)). Even with a good signature we look the
+// transaction up on ALATPay before creating anything, so only ALATPay's own answer can mark an order paid.
+r.post('/webhooks/alatpay', express.raw({ type: '*/*', limit: '200kb' }), h(async (req, res) => {
+  const raw = Buffer.isBuffer(req.body) ? req.body : Buffer.from('')
+  if (!alatSignatureOk(raw, req.headers['x-signature'])) { console.warn('[alatpay] webhook with a bad or missing signature'); return res.status(401).send('Invalid signature') }
+  let t
+  try { t = txData(JSON.parse(raw.toString('utf8'))) } catch { return res.status(400).send('Bad body') }
+  const ref = t?.meta?.reference || (/^CFP/.test(t?.orderId || '') ? t.orderId : '')
+  const p = ref ? await Purchase.findOne({ reference: ref, provider: 'alatpay' }) : t?.id ? await Purchase.findOne({ 'payTx.transaction': t.id }) : null
+  if (!p) { console.warn('[alatpay] webhook for unknown order', ref || t?.id); return res.send('OK') }
+  if (p.status === 'pending' && t?.id) {
+    try {
+      const out = await alatSettle(p, await alatLookup(t.id))
+      if (out.ok) console.log(`[alatpay] ${p.reference} paid`)
+      else console.warn(`[alatpay] ${p.reference} NOT fulfilled: ${out.reason}`)
+    } catch (e) { console.warn('[alatpay] webhook lookup', e.message); return res.status(502).send('Retry') }
+  }
+  res.send('OK')
+}))
+
+/* ---------- referral link clicks (counted once per browser session by the site) ---------- */
+r.post('/ref/click', rateLimit({ windowMs: 60 * 60e3, limit: 30, standardHeaders: true, legacyHeaders: false }), express.json({ limit: '2kb' }), h(async (req, res) => res.json({ ok: await recordClick(String(req.body?.code || '').slice(0, 24)) })))
 
 /* ---------- PayKassa payment notification (set as "Process URL" in the PayKassa merchant settings) ---------- */
 // PayKassa POSTs only a private_hash. We ask PayKassa what it refers to, so a forged call can't mark an order paid.

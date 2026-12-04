@@ -10,11 +10,32 @@ const Setting = mongoose.models.Setting || mongoose.model('Setting', new mongoos
   _id: String, // 'payments'
   freeCheckout: { type: Boolean, default: null }, // null = automatic (free until a payment provider is set up)
   paykassa: { sciId: String, sciKeySealed: String, test: { type: Boolean, default: null } },
+  // ALATPay (naira): Business ID and public key go to the browser popup; secret and webhook secret stay sealed here
+  alatpay: { businessId: String, publicKey: String, secretKeySealed: String, webhookSecretSealed: String },
   updatedBy: String,
 }, { timestamps: true }))
 
 let doc = null
 let keyCache = { sealed: null, plain: '' }
+const openCache = new Map()
+function unseal(sealed) {
+  if (!sealed) return ''
+  if (!openCache.has(sealed)) { try { openCache.set(sealed, open(sealed) || '') } catch { openCache.set(sealed, ''); console.error('[settings] a saved ALATPay key cannot be decrypted: SECRETS_KEY changed. Re-enter it in Admin > Payments.') } }
+  return openCache.get(sealed)
+}
+
+/** ALATPay credentials, entered in Admin > Payments (environment variables as a fallback). */
+export function alatpayCreds() {
+  const a = doc?.alatpay || {}
+  return {
+    businessId: a.businessId || process.env.ALATPAY_BUSINESS_ID || '',
+    publicKey: a.publicKey || process.env.ALATPAY_PUBLIC_KEY || '',
+    secretKey: unseal(a.secretKeySealed) || process.env.ALATPAY_SECRET_KEY || '',
+    webhookSecret: unseal(a.webhookSecretSealed) || process.env.ALATPAY_WEBHOOK_SECRET || '',
+    unreadable: Boolean((a.secretKeySealed && !unseal(a.secretKeySealed)) || (a.webhookSecretSealed && !unseal(a.webhookSecretSealed))),
+  }
+}
+export const alatpayLive = () => { const c = alatpayCreds(); return Boolean(c.businessId && c.publicKey && c.secretKey) }
 
 export async function loadSettings() {
   try { doc = await Setting.findById('payments').lean() } catch (e) { console.warn('[settings] could not load', e.message) }
@@ -46,7 +67,7 @@ export function freeCheckout() {
   if (typeof doc?.freeCheckout === 'boolean') return doc.freeCheckout
   if (process.env.FREE_CHECKOUT) return process.env.FREE_CHECKOUT === 'true'
   const c = paykassaCreds()
-  return !(c.sciId && c.sciKey) && !config.paystack.secret
+  return !(c.sciId && c.sciKey) && !config.paystack.secret && !alatpayLive()
 }
 
 // Last answer from PayKassa, so Admin > Payments can show why checkout failed (kept in memory per server).
@@ -64,6 +85,7 @@ export function paymentSettingsView() {
       source: doc?.paykassa?.sciId ? 'admin' : config.paykassa.sciId ? 'environment' : 'none',
       keyUnreadable: Boolean(doc?.paykassa?.sciKeySealed && !sciKey()),
     },
+    alatpay: (() => { const a = alatpayCreds(); return { businessId: a.businessId, publicKey: a.publicKey, hasSecret: Boolean(a.secretKey), hasWebhookSecret: Boolean(a.webhookSecret), live: alatpayLive(), unreadable: a.unreadable, webhookUrl: `${config.clientOrigin}/api/webhooks/alatpay` } })(),
     urls: {
       process: `${config.clientOrigin}/api/webhooks/paykassa`,
       success: `${config.clientOrigin}/dashboard/new-challenge?paid=1`,
@@ -82,6 +104,16 @@ export async function savePaymentSettings(input, who) {
   if (typeof input.test === 'boolean') set['paykassa.test'] = input.test
   if (input.clearKey) set['paykassa.sciKeySealed'] = null
   else if (typeof input.sciKey === 'string' && input.sciKey.trim()) set['paykassa.sciKeySealed'] = seal(input.sciKey.trim())
+  const al = input.alatpay
+  if (al) {
+    if (al.clear) Object.assign(set, { 'alatpay.businessId': '', 'alatpay.publicKey': '', 'alatpay.secretKeySealed': null, 'alatpay.webhookSecretSealed': null })
+    else {
+      if (typeof al.businessId === 'string') set['alatpay.businessId'] = al.businessId.trim()
+      if (typeof al.publicKey === 'string') set['alatpay.publicKey'] = al.publicKey.trim()
+      if (typeof al.secretKey === 'string' && al.secretKey.trim()) set['alatpay.secretKeySealed'] = seal(al.secretKey.trim())
+      if (typeof al.webhookSecret === 'string' && al.webhookSecret.trim()) set['alatpay.webhookSecretSealed'] = seal(al.webhookSecret.trim())
+    }
+  }
   await Setting.updateOne({ _id: 'payments' }, { $set: set }, { upsert: true })
   await loadSettings()
   return paymentSettingsView()

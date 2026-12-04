@@ -23,6 +23,8 @@ const Overview = lazy(() => import('./pages/dash/Overview'))
 const AccountDetail = lazy(() => import('./pages/dash/AccountDetail'))
 const NewChallenge = lazy(() => import('./pages/dash/NewChallenge'))
 const Admin = lazy(() => import('./pages/dash/Admin'))
+const Manager = lazy(() => import('./pages/dash/Manager'))
+const Support = lazy(() => import('./pages/dash/Support'))
 const pick = (name) => lazy(() => import('./pages/dash/DashPages').then((m) => ({ default: m[name] })))
 const DashPayouts = pick('DashPayouts')
 const Certificates = pick('Certificates')
@@ -38,6 +40,22 @@ const Calendar = pickT('Calendar')
 
 const Loading = () => <div className="grid min-h-[50vh] place-items-center"><span className="h-6 w-6 animate-spin rounded-full border-2 border-brand-500 border-t-transparent" /></div>
 
+// ?ref=CODE on any page: remember it for sign-up and count one click per browser session
+function RefCatcher() {
+  const { search } = useLocation()
+  useEffect(() => {
+    const code = new URLSearchParams(search).get('ref')
+    if (!code || !/^[A-Za-z0-9_-]{3,20}$/.test(code)) return
+    try {
+      localStorage.setItem('cera_ref', code.toUpperCase())
+      if (sessionStorage.getItem('cera_ref_click') === code.toUpperCase()) return
+      sessionStorage.setItem('cera_ref_click', code.toUpperCase())
+    } catch { /* private mode */ }
+    fetch('/api/ref/click', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code }) }).catch(() => {})
+  }, [search])
+  return null
+}
+
 function ScrollTop() {
   const { pathname, hash } = useLocation()
   useEffect(() => {
@@ -51,6 +69,7 @@ export default function App() {
   return (
     <>
       <ScrollTop />
+      <RefCatcher />
       <Suspense fallback={<Loading />}>
       <Routes>
         <Route element={<SiteLayout />}>
@@ -81,6 +100,8 @@ export default function App() {
           <Route path="calendar" element={<Calendar />} />
           <Route path="new-challenge" element={<NewChallenge />} />
           <Route path="admin" element={<Admin />} />
+          <Route path="manager" element={<Manager />} />
+          <Route path="support" element={<Support />} />
           <Route path="payouts" element={<DashPayouts />} />
           <Route path="certificates" element={<Certificates />} />
           <Route path="kyc" element={<Kyc />} />

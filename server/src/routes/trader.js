@@ -1,14 +1,17 @@
 import { Router } from 'express'
 import { z } from 'zod'
-import { User, Purchase, TradingAccount, Fill, Snapshot, Payout, Certificate, Notification, Order, Position } from '../models/index.js'
+import { User, Purchase, TradingAccount, Fill, Snapshot, Payout, Certificate, Notification, Order, Position, Ticket } from '../models/index.js'
 import { config } from '../config.js'
-import { h, parse, bad, notFound, forbidden, auth, purchaseRef, payoutRef } from '../lib/http.js'
+import { h, parse, bad, notFound, forbidden, auth, purchaseRef, payoutRef, displayName } from '../lib/http.js'
 import { open } from '../lib/secret.js'
 import { quote, MARKET_INFO, PAYOUT, MAX_ALLOCATION } from '../services/plans.js'
 import { payoutState } from '../services/payouts.js'
 import { paystackLive, paystackInit, paystackVerify, fulfil } from '../services/provisioning.js'
 import { paykassaLive, paykassaCreate, PAYKASSA_COINS, usdFor } from '../services/paykassa.js'
-import { freeCheckout } from '../services/settings.js'
+import { freeCheckout, alatpayCreds } from '../services/settings.js'
+import { alatpayLive, lookup as alatLookup, settle as alatSettle } from '../services/alatpay.js'
+import { affiliateStats, balanceOf, AFF_MIN_WITHDRAW } from '../services/affiliates.js'
+import { randomInt } from 'node:crypto'
 import { accountState, placeOrder, closePosition, closeAll } from '../services/crypto.js'
 import { syncAccount, forexAvailability } from '../services/forex.js'
 import { floors, notify } from '../services/risk.js'
@@ -35,7 +38,7 @@ r.post('/me/payout-methods', h(async (req, res) => {
     z.object({ type: z.literal('bank'), bankName: z.string().min(2), accountName: z.string().min(2), accountNumber: z.string().regex(/^\d{10}$/, 'NUBAN is 10 digits') }),
     z.object({ type: z.literal('usdt'), network: z.enum(['TRC20', 'ERC20', 'SOL']), address: z.string().min(20) }),
   ]), req.body)
-  const m = d.type === 'bank' ? { type: 'bank', bankName: d.bankName, accountName: d.accountName, accountNumberLast4: d.accountNumber.slice(-4) } : { type: 'usdt', network: d.network, address: d.address }
+  const m = d.type === 'bank' ? { type: 'bank', bankName: d.bankName, accountName: d.accountName, accountNumber: d.accountNumber, accountNumberLast4: d.accountNumber.slice(-4) } : { type: 'usdt', network: d.network, address: d.address }
   if (!req.user.payoutMethods.length) m.isDefault = true
   req.user.payoutMethods.push(m)
   await req.user.save()
@@ -51,7 +54,7 @@ r.post('/me/kyc', h(async (req, res) => {
 }))
 
 /* ---------- checkout ---------- */
-const Checkout = z.object({ market: z.enum(['forex', 'crypto']), model: z.enum(['two-step', 'one-step', 'instant']), size: z.number().int(), platform: z.string().optional(), promoCode: z.string().optional(), test: z.boolean().optional(), coin: z.string().optional() })
+const Checkout = z.object({ market: z.enum(['forex', 'crypto']), model: z.enum(['two-step', 'one-step', 'instant']), size: z.number().int(), platform: z.string().optional(), promoCode: z.string().optional(), test: z.boolean().optional(), coin: z.string().optional(), pay: z.enum(['naira', 'usdt']).optional() })
 
 r.post('/checkout', h(async (req, res) => {
   const d = parse(Checkout, req.body)
@@ -75,6 +78,11 @@ r.post('/checkout', h(async (req, res) => {
     const p = await Purchase.create({ ...base, total: 0, test: true, provider: 'dev' })
     return res.status(201).json({ purchase: p, devConfirm: `/api/checkout/${p.reference}/dev-confirm` })
   }
+  // ALATPay: naira by card, bank transfer or bank account, in ALATPay's popup. Picked unless the buyer chose USDT.
+  if (alatpayLive() && !(d.pay === 'usdt' && paykassaLive())) {
+    const p = await Purchase.create({ ...base, total: q.total, provider: 'alatpay' })
+    return res.status(201).json({ purchase: p, alatpay: alatSetup(p, req.user) })
+  }
   // PayKassa: crypto (stablecoins), priced at the naira total converted at USD_NGN_RATE.
   if (paykassaLive()) {
     const coin = PAYKASSA_COINS[d.coin] ? d.coin : 'usdt_trc20'
@@ -93,6 +101,24 @@ r.post('/checkout', h(async (req, res) => {
   if (config.isProd) throw bad('Payments are not switched on yet. Please check back soon.')
   const p = await Purchase.create({ ...base, total: q.total, provider: 'dev' })
   res.status(201).json({ purchase: p, devConfirm: `/api/checkout/${p.reference}/dev-confirm` })
+}))
+
+// What ALATPay's popup needs. Only the public key and business id go to the browser.
+const alatSetup = (p, u) => { const c = alatpayCreds(); return { apiKey: c.publicKey, businessId: c.businessId, email: u.email, phone: u.phone || '', firstName: u.firstName, lastName: u.lastName, currency: 'NGN', amount: p.total, reference: p.reference } }
+
+// The popup reports a transaction id; we look it up on ALATPay with the secret key before creating anything.
+r.post('/checkout/:ref/alatpay', h(async (req, res) => {
+  const p = await Purchase.findOne({ reference: req.params.ref, user: req.user._id })
+  if (!p || p.provider !== 'alatpay') throw notFound()
+  if (p.status !== 'paid') {
+    const d = parse(z.object({ transactionId: z.string().min(6).max(80) }), req.body)
+    let t
+    try { t = await alatLookup(d.transactionId) } catch (e) { console.warn('[alatpay] lookup', e.message); throw bad('We could not confirm the payment with ALATPay yet. If you were charged, it confirms automatically in a few minutes.') }
+    const out = await alatSettle(p, t)
+    if (!out.ok) { console.warn(`[alatpay] ${p.reference} not settled: ${out.reason}`); throw bad(`Payment not accepted: ${out.reason}. Contact support if you were charged.`) }
+  }
+  const done = await Purchase.findById(p._id)
+  res.json({ purchase: done, account: done.account ? await TradingAccount.findById(done.account) : null })
 }))
 
 // Completes an order without payment: in local development, or an admin's test order on the live site.
@@ -115,7 +141,8 @@ r.get('/checkout/:ref', h(async (req, res) => {
   // PayKassa orders are confirmed by PayKassa's notification; the page just polls this until it is paid.
   const coin = PAYKASSA_COINS[p.payCoin]
   const pay = p.provider === 'paykassa' && p.payAddress && coin ? { address: p.payAddress, tag: p.payTag || '', tagName: p.payTagName || '', amount: p.payAmount, currency: p.payCurrency, network: coin.network, label: coin.label, explorer: coin.explorer, expiresAt: p.payExpiresAt, received: p.payTx?.amount || 0 } : null
-  res.json({ purchase: p, pay, account: p.account ? await TradingAccount.findById(p.account) : null })
+  const alatpay = p.provider === 'alatpay' && p.status === 'pending' && alatpayLive() ? alatSetup(p, req.user) : null
+  res.json({ purchase: p, pay, alatpay, account: p.account ? await TradingAccount.findById(p.account) : null })
 }))
 
 /* ---------- accounts ---------- */
@@ -245,16 +272,51 @@ r.post('/notifications/read', h(async (req, res) => {
 }))
 
 r.get('/affiliate', h(async (req, res) => {
-  const referred = await User.find({ referredBy: req.user._id }).select('_id email createdAt').lean()
-  const sales = await Purchase.find({ affiliate: req.user._id, status: 'paid' }).sort({ paidAt: -1 }).lean()
-  const mask = (e) => e.replace(/^(..).*(@.*)$/, '$1***$2')
+  const stats = await affiliateStats(req.user)
+  const manager = req.user.affiliate?.manager ? await User.findById(req.user.affiliate.manager).select('firstName lastName email').lean() : null
   res.json({
-    code: req.user.referralCode,
+    ...stats,
     link: `${config.clientOrigin}/signup?ref=${req.user.referralCode}`,
-    signups: referred.length,
-    sales: sales.map((s) => ({ plan: `${s.model} ₦${s.size.toLocaleString('en-NG')}`, commission: s.commission, date: s.paidAt, user: mask(referred.find((u) => String(u._id) === String(s.user))?.email || 'user@hidden') })),
-    earned: sales.reduce((t, s) => t + s.commission, 0),
+    origin: config.clientOrigin,
+    manager: manager ? { name: displayName(manager), email: manager.email } : null,
+    minWithdraw: AFF_MIN_WITHDRAW,
+    kyc: req.user.kyc?.status || 'none',
+    withdrawals: await Payout.find({ user: req.user._id, kind: 'affiliate' }).sort({ createdAt: -1 }).limit(50).lean(),
+    methods: req.user.payoutMethods,
+    earned: stats.earned,
   })
+}))
+
+// Withdraw commission: KYC first, at least the minimum, one request at a time; the admin approves and pays it.
+r.post('/affiliate/withdraw', h(async (req, res) => {
+  const d = parse(z.object({ amount: z.number().int().min(AFF_MIN_WITHDRAW), methodId: z.string() }), req.body)
+  if (req.user.kyc?.status !== 'approved') throw bad('Verify your identity (KYC) before withdrawing commission')
+  if (await Payout.exists({ user: req.user._id, kind: 'affiliate', status: { $in: ['review', 'approved'] } })) throw bad('You already have a commission withdrawal in progress')
+  const { available } = await balanceOf(req.user._id)
+  if (d.amount > available) throw bad(`You can withdraw up to ₦${available.toLocaleString('en-NG')}`)
+  const method = req.user.payoutMethods.id(d.methodId)
+  if (!method) throw bad('Choose a payout method')
+  const p = await Payout.create({ user: req.user._id, kind: 'affiliate', reference: payoutRef(), amount: d.amount, gross: d.amount, method: method.toObject(), timeline: [{ status: 'review', at: new Date() }] })
+  await notify(req.user._id, 'payout', 'Commission withdrawal received', `Your ₦${d.amount.toLocaleString('en-NG')} commission withdrawal is in review.`)
+  res.status(201).json({ payout: p })
+}))
+
+/* ---------- support tickets ---------- */
+r.get('/tickets', h(async (req, res) => res.json({ tickets: await Ticket.find({ user: req.user._id }).sort({ updatedAt: -1 }).limit(50).lean() })))
+r.post('/tickets', h(async (req, res) => {
+  const d = parse(z.object({ topic: z.string().min(2).max(60), accountCode: z.string().max(20).optional(), message: z.string().min(5).max(5000) }), req.body)
+  if (await Ticket.countDocuments({ user: req.user._id, createdAt: { $gte: new Date(Date.now() - 3600e3) } }) >= 5) throw bad('Too many messages in an hour. We will get back to you on the ones you sent.')
+  const t = await Ticket.create({ ...d, user: req.user._id, name: displayName(req.user), email: req.user.email, code: `CS${randomInt(10000, 99999)}` })
+  res.status(201).json({ ticket: t })
+}))
+r.post('/tickets/:id/reply', h(async (req, res) => {
+  const d = parse(z.object({ message: z.string().min(1).max(5000) }), req.body)
+  const t = await Ticket.findOne({ _id: req.params.id, user: req.user._id })
+  if (!t) throw notFound()
+  t.replies.push({ from: 'user', by: req.user.email, body: d.message, at: new Date() })
+  t.status = 'open'
+  await t.save()
+  res.json({ ticket: t })
 }))
 
 export default r

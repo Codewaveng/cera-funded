@@ -100,14 +100,38 @@ export default function NewChallenge() {
   const free = !!av?.freeCheckout
   const soldOut = (s) => market === 'forex' && !!av && !(av.forex?.[s] > 0)
   const blocked = soldOut(size)
-  const crypto = av?.payment === 'paykassa' && !free
+  const methods = av?.methods || []
+  const [choice, setChoice] = useState(null) // 'naira' (ALATPay) or 'usdt' (PayKassa)
+  const method = choice && methods.includes(choice) ? choice : methods[0] || null
+  const crypto = !free && method === 'usdt'
+  const nairaPay = !free && method === 'naira'
   const [coin, setCoin] = useState('usdt_trc20')
+  const [alat, setAlat] = useState(null) // ALATPay popup settings for the order being paid
   // Crypto: the buyer pays to a PayKassa address shown right here (no redirect). The order is remembered in this
   // browser so a refresh comes back to the same payment screen; it confirms itself when PayKassa notifies us.
   const [waitRef, setWaitRef] = useState(() => { try { return sessionStorage.getItem('cera_pending_ref') } catch { return null } })
   const [payInfo, setPayInfo] = useState(null)
   const [waitNote, setWaitNote] = useState('')
-  const forget = () => { try { sessionStorage.removeItem('cera_pending_ref') } catch {} setWaitRef(null); setPayInfo(null); setWaitNote('') }
+  const forget = () => { try { sessionStorage.removeItem('cera_pending_ref') } catch {} setWaitRef(null); setPayInfo(null); setAlat(null); setWaitNote('') }
+  // ALATPay popup: the transaction it reports is checked by our server with ALATPay before the account is created
+  const openAlat = async (cfg) => {
+    setPayErr('')
+    try {
+      if (!window.Alatpay) await new Promise((ok, fail) => { const el = document.createElement('script'); el.src = 'https://web.alatpay.ng/js/alatpay.js'; el.onload = ok; el.onerror = () => fail(new Error('Could not load ALATPay. Check your connection and try again.')); document.body.appendChild(el) })
+      const popup = window.Alatpay.setup({
+        apiKey: cfg.apiKey, businessId: cfg.businessId, email: cfg.email, phone: cfg.phone, firstName: cfg.firstName, lastName: cfg.lastName,
+        currency: 'NGN', amount: cfg.amount, metadata: { reference: cfg.reference },
+        onTransaction: async (resp) => {
+          const id = resp?.id || resp?.data?.id || resp?.transactionId || resp?.data?.transactionId
+          if (!id) return
+          try { const r = await post(`/checkout/${cfg.reference}/alatpay`, { transactionId: String(id) }); if (r.purchase?.status === 'paid') { forget(); setCreated(r.account); setStep(2) } }
+          catch (e) { setWaitNote(e.message) }
+        },
+        onClose: () => {},
+      })
+      popup.show()
+    } catch (e) { setPayErr(e.message); setWaitNote(e.message) }
+  }
   useEffect(() => {
     if (!waitRef) return
     let stop = false
@@ -118,6 +142,7 @@ export default function NewChallenge() {
         if (r.purchase?.status === 'paid') { try { sessionStorage.removeItem('cera_pending_ref') } catch {} setCreated(r.account); setWaitRef(null); setPayInfo(null); setStep(2); return }
         if (r.purchase?.status === 'failed') { setWaitNote('This payment did not go through. Nothing was created; you can start a new order.'); return }
         if (r.pay) setPayInfo(r.pay)
+        else if (r.purchase?.provider === 'alatpay' && r.alatpay) setAlat(r.alatpay)
         else if (r.purchase?.provider !== 'paykassa') { forget(); return }
       } catch (e) { if (e.status === 404) { forget(); return } }
       setTimeout(tick, 5000)
@@ -128,7 +153,8 @@ export default function NewChallenge() {
   const pay = async (test = false) => {
     setPaying(true); setPayErr('')
     try {
-      const r = await post('/checkout', { market, model: plan, size, platform, promoCode: applied ? code : undefined, ...(test ? { test: true } : {}), ...(crypto ? { coin } : {}) })
+      const r = await post('/checkout', { market, model: plan, size, platform, promoCode: applied ? code : undefined, ...(test ? { test: true } : {}), ...(crypto ? { coin, pay: 'usdt' } : {}), ...(nairaPay ? { pay: 'naira' } : {}) })
+      if (r.alatpay) { try { sessionStorage.setItem('cera_pending_ref', r.purchase.reference) } catch {} setAlat(r.alatpay); setWaitRef(r.purchase.reference); openAlat(r.alatpay); return }
       if (r.pay) { try { sessionStorage.setItem('cera_pending_ref', r.purchase.reference) } catch {} setPayInfo(r.pay); setWaitRef(r.purchase.reference); scrollTo(0, 0); return }
       const done = await post(`/checkout/${r.purchase.reference}/dev-confirm`)
       setCreated(done.account)
@@ -145,7 +171,19 @@ export default function NewChallenge() {
     <>
       <DashTitle title="New challenge" sub="Configure your account, pay, and get your login in minutes." />
       <Steps step={waitRef ? 1 : step} />
-      {waitRef && (waitNote || !payInfo ? (
+      {waitRef && alat && !payInfo ? (
+        <div className="card mx-auto flex max-w-xl flex-col items-center p-10 text-center">
+          <Loader2 size={34} className="animate-spin text-brand-600" />
+          <h2 className="mt-5 text-xl font-semibold">Finish paying in the ALATPay window</h2>
+          <p className="mt-2 text-[14.5px] text-ink-3">Pay {fmtMoney(alat.amount)} by card, bank transfer or bank account. Your challenge is created as soon as ALATPay confirms, usually within a minute.</p>
+          {waitNote && <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-[13.5px] text-amber-800">{waitNote}</p>}
+          <div className="num mt-4 text-[12.5px] text-ink-4">Order {waitRef}</div>
+          <div className="mt-5 flex gap-2">
+            <button onClick={() => openAlat(alat)} className="btn btn-md btn-primary font-bold">Open payment again</button>
+            <button onClick={() => { if (confirm('Leave this payment? If you already paid, stay: your challenge is created as soon as it confirms.')) forget() }} className="btn btn-md btn-ghost">Cancel</button>
+          </div>
+        </div>
+      ) : waitRef && (waitNote || !payInfo ? (
         <div className="card mx-auto flex max-w-xl flex-col items-center p-10 text-center">
           {!waitNote && <Loader2 size={34} className="animate-spin text-brand-600" />}
           <h2 className="mt-5 text-xl font-semibold">{waitNote ? 'Payment update' : 'Loading your payment'}</h2>
@@ -197,7 +235,22 @@ export default function NewChallenge() {
                   <Field label="City"><input className="input" defaultValue="Lagos" /></Field>
                 </div>
               </Panel>
-              {crypto ? (
+              {!free && methods.length > 1 && (
+                <Panel title="How do you want to pay?">
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {[['naira', 'Naira', 'Card, bank transfer or bank account (ALATPay)'], ['usdt', 'USDT', 'Crypto from any wallet or exchange']].map(([k, t, sub]) => (
+                      <button key={k} onClick={() => setChoice(k)} className={`rounded-2xl border p-3.5 text-left transition ${method === k ? 'border-brand-500 bg-brand-50 ring-4 ring-brand-500/10' : 'border-line hover:border-ink/20'}`}><span className="block text-[14px] font-semibold">{t}</span><span className="block text-[12px] text-ink-4">{sub}</span></button>
+                    ))}
+                  </div>
+                </Panel>
+              )}
+              {nairaPay ? (
+                <Panel title="Pay in naira">
+                  <div className="rounded-xl border border-dashed border-line bg-mist/60 p-4 text-[13.5px] leading-relaxed text-ink-3">
+                    You pay <b className="text-ink">{fmtMoney(total)}</b> in ALATPay's secure window, by card, bank transfer or bank account. Your challenge is created automatically as soon as the payment confirms.
+                  </div>
+                </Panel>
+              ) : crypto ? (
                 <Panel title="Pay with USDT" action={<span className="text-[12.5px] text-ink-4">Choose a network</span>}>
                   <div className="grid gap-2 sm:grid-cols-2">
                     {(av?.coins || []).map((c) => (
@@ -264,7 +317,7 @@ export default function NewChallenge() {
                   <>
                     <label className="mt-5 flex items-start gap-2 text-[12.5px] text-ink-3"><input type="checkbox" defaultChecked className="mt-0.5 accent-brand-500" />I agree to the Terms and Refund Policy and understand all accounts are simulated.</label>
                     {payErr && <div className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-[13px] text-red-700">{payErr}</div>}
-                    <button disabled={paying || blocked || (!free && !crypto && av?.payment === 'none')} onClick={() => pay(false)} className="btn btn-lg btn-primary mt-4 w-full"><Lock size={16} />{paying ? 'Processing' : blocked ? 'Sold out' : free ? 'Get my challenge free' : crypto ? `Pay ${(Math.ceil((total / (av?.usdNgn || 1550)) * 100) / 100).toFixed(2)} USDT` : `Pay ${fmtMoney(total)}`}</button>
+                    <button disabled={paying || blocked || (!free && !method)} onClick={() => pay(false)} className="btn btn-lg btn-primary mt-4 w-full"><Lock size={16} />{paying ? 'Processing' : blocked ? 'Sold out' : free ? 'Get my challenge free' : crypto ? `Pay ${(Math.ceil((total / (av?.usdNgn || 1550)) * 100) / 100).toFixed(2)} USDT` : `Pay ${fmtMoney(total)}`}</button>
                     {isAdmin && !free && (
                       <button disabled={paying} onClick={() => pay(true)} className="btn btn-md btn-ghost mt-2 w-full border border-dashed border-amber-400 text-amber-700">
                         {paying ? 'Processing' : 'Admin test purchase · no payment'}

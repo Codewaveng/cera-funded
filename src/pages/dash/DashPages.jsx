@@ -150,40 +150,154 @@ export function Kyc() {
 }
 
 /* ---------- Affiliate ---------- */
+// Basic affiliates: one link, sign-ups, sales, commission. Pro affiliates (assigned by an affiliate manager):
+// custom codes, link builder, clicks and conversion per code, 30-day chart, referrals, and the same withdrawals.
+const PAGES = [['/signup', 'Sign-up page'], ['/', 'Home page'], ['/challenges', 'Pricing'], ['/rules', 'Rules']]
+const dmy = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '—')
+function CopyBtn({ text, label = 'Copy', dark }) {
+  const [ok, setOk] = useState(false)
+  return <button disabled={!text} onClick={() => { navigator.clipboard?.writeText(text); setOk(true); setTimeout(() => setOk(false), 1400) }} className={`btn btn-sm ${dark ? 'btn-lime' : 'btn-ghost'} shrink-0 font-bold`}>{ok ? <><Check size={14} />Copied</> : <><Copy size={14} />{label}</>}</button>
+}
+function Bars({ data }) {
+  const max = Math.max(1, ...data.map((d) => d.value))
+  return (
+    <div className="flex h-28 items-end gap-[3px]">
+      {data.map((d) => <div key={d.day} title={`${dmy(d.day)}: ${naira(d.value)}`} className="flex-1 rounded-t-[3px] bg-brand-500/70 hover:bg-brand-500" style={{ height: `${Math.max(2, (d.value / max) * 100)}%` }} />)}
+    </div>
+  )
+}
+function Withdraw({ data, onDone }) {
+  const [amount, setAmount] = useState('')
+  const [method, setMethod] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState(null)
+  const methods = data.methods || []
+  const pending = (data.withdrawals || []).some((w) => ['review', 'approved'].includes(w.status))
+  const go = async () => {
+    setBusy(true); setMsg(null)
+    try { await post('/affiliate/withdraw', { amount: Math.floor(Number(amount)), methodId: method || methods.find((m) => m.isDefault)?._id || methods[0]?._id }); setMsg({ ok: true, t: 'Withdrawal requested. You will get a notification when it is approved and sent.' }); setAmount(''); onDone() }
+    catch (e) { setMsg({ ok: false, t: errText(e) }) } finally { setBusy(false) }
+  }
+  return (
+    <Panel title="Withdraw commission">
+      <div className="text-[13px] text-ink-3">Available</div>
+      <div className="num text-[28px] font-black">{naira(data.available)}</div>
+      {data.kyc !== 'approved' ? <p className="mt-3 text-[13.5px] text-amber-800">Verify your identity before your first withdrawal. <Link to="/dashboard/kyc" className="font-bold underline">Verify now</Link></p>
+        : !methods.length ? <p className="mt-3 text-[13.5px] text-amber-800">Add a bank account or USDT wallet in <Link to="/dashboard/settings" className="font-bold underline">Settings</Link> first.</p>
+        : pending ? <p className="mt-3 text-[13.5px] text-ink-3">You have a withdrawal in progress. You can request the next one once it is paid.</p>
+        : (
+          <div className="mt-4 space-y-2">
+            <input value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))} inputMode="numeric" placeholder={`Amount (min ${naira(data.minWithdraw)})`} className="input" />
+            <select value={method} onChange={(e) => setMethod(e.target.value)} className="input">
+              {methods.map((m) => <option key={m._id} value={m._id}>{m.type === 'bank' ? `${m.bankName} ••${m.accountNumberLast4}` : `USDT ${m.network}`}{m.isDefault ? ' (default)' : ''}</option>)}
+            </select>
+            <button disabled={busy || !amount || Number(amount) < data.minWithdraw || Number(amount) > data.available} onClick={go} className="btn btn-md btn-primary w-full font-bold disabled:opacity-50">{busy ? 'Requesting…' : 'Request withdrawal'}</button>
+          </div>
+        )}
+      {msg && <div className={`mt-3 rounded-lg px-3 py-2 text-[13px] ${msg.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-700'}`}>{msg.t}</div>}
+    </Panel>
+  )
+}
+
 export function DashAffiliate() {
-  const { data } = useApi('/affiliate')
-  const [copied, setCopied] = useState(false)
-  const link = data?.link || ''
+  const { data, reload } = useApi('/affiliate', { poll: 30000 })
+  const [code, setCode] = useState(null)
+  const [path, setPath] = useState('/signup')
+  const [tab, setTab] = useState('people')
+  if (!data) return <Spinner />
+  const pro = data.pro
+  const active = code || data.code
+  const link = `${data.origin}${pro ? path : '/signup'}?ref=${active}`
+  const share = `Trade forex with Cera Funded: naira accounts up to ₦10M, keep up to 90% of the profit. Start here: ${link}`
+  const stats = pro
+    ? [['Available', naira(data.available)], ['This month', naira(data.thisMonth)], ['Total earned', naira(data.earned)], ['Link clicks', data.clicks.toLocaleString()], ['Sign ups', data.signups.toLocaleString()], ['Buyers', data.buyers.toLocaleString()]]
+    : [['Sign ups', data.signups.toLocaleString()], ['Sales', data.salesCount.toLocaleString()], ['Earned', naira(data.earned)], ['Rate', `${data.rate}%`]]
   return (
     <>
-      <DashTitle title="Affiliate" sub="Share your link. Earn 10% on every challenge your referrals buy, for life." />
-      <div className="card flex flex-col gap-4 bg-night p-5 text-white sm:flex-row sm:items-center">
-        <div className="min-w-0 flex-1"><div className="text-[13px] text-white/60">Your referral link</div><div className="num mt-1 break-all text-[15px]">{link || 'Loading'}</div></div>
-        <div className="flex flex-wrap gap-2">
-          <span className="chip bg-white/10 px-3 py-2 text-[13px]">Code: <b className="text-lime">{data?.code}</b></span>
-          <button disabled={!link} onClick={() => { navigator.clipboard?.writeText(link); setCopied(true); setTimeout(() => setCopied(false), 1400) }} className="btn btn-md btn-lime font-bold">{copied ? <><Check size={16} />Copied</> : <><Copy size={16} />Copy link</>}</button>
-          <a href={`https://wa.me/?text=${encodeURIComponent(`Trade forex and crypto with Cera Funded, naira accounts up to ₦10M: ${link}`)}`} target="_blank" rel="noreferrer" className="btn btn-md border border-white/20 text-white">WhatsApp</a>
+      <DashTitle title={pro ? 'Partner affiliate' : 'Affiliate'} sub={pro ? `You earn ${data.rate}% on every challenge your referrals buy.${data.manager ? ` Your manager: ${data.manager.name}.` : ''}` : `Share your link. Earn ${data.rate}% on every challenge your referrals buy, for life.`} />
+      <div className="card flex flex-col gap-4 bg-night p-5 text-white">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+          <div className="min-w-0 flex-1"><div className="text-[13px] text-white/60">Your referral link</div><div className="num mt-1 break-all text-[15px]">{link}</div></div>
+          <div className="flex flex-wrap gap-2">
+            <CopyBtn text={link} label="Copy link" dark />
+            <a href={`https://wa.me/?text=${encodeURIComponent(share)}`} target="_blank" rel="noreferrer" className="btn btn-sm border border-white/20 text-white">WhatsApp</a>
+            <a href={`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(share)}`} target="_blank" rel="noreferrer" className="btn btn-sm border border-white/20 text-white">Telegram</a>
+            <a href={`https://x.com/intent/post?text=${encodeURIComponent(share)}`} target="_blank" rel="noreferrer" className="btn btn-sm border border-white/20 text-white">X</a>
+          </div>
+        </div>
+        {pro && (
+          <div className="flex flex-wrap items-center gap-2 border-t border-white/10 pt-4">
+            {data.codes.map((c) => <button key={c.code} onClick={() => setCode(c.code)} className={`h-8 rounded-lg px-3 text-[12.5px] font-bold ${active === c.code ? 'bg-lime text-ink' : 'bg-white/10 text-white/80'}`}>{c.code}</button>)}
+            <select value={path} onChange={(e) => setPath(e.target.value)} className="h-8 rounded-lg bg-white/10 px-2 text-[12.5px] text-white outline-none" aria-label="Page the link opens">
+              {PAGES.map(([v, l]) => <option key={v} value={v} className="text-ink">Opens: {l}</option>)}
+            </select>
+          </div>
+        )}
+      </div>
+      <div className={`mt-6 grid grid-cols-2 gap-4 ${pro ? 'lg:grid-cols-6' : 'lg:grid-cols-4'}`}>
+        {stats.map(([l, v]) => <div key={l} className="card p-4"><div className="text-[12.5px] text-ink-3">{l}</div><div className="num mt-1 text-[22px] font-black">{v}</div></div>)}
+      </div>
+      <div className="mt-6 grid gap-6 xl:grid-cols-[1.6fr_1fr]">
+        <div className="min-w-0 space-y-6">
+          {pro && (
+            <>
+              <Panel title="Your codes" pad={false}>
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[560px] text-[13.5px]">
+                    <thead><tr className="text-left text-[12px] text-ink-4">{['Code', 'Clicks', 'Sign ups', 'Buyers', 'Conversion', 'Sales', 'Commission'].map((x) => <th key={x} className="px-5 py-3 font-medium">{x}</th>)}</tr></thead>
+                    <tbody>{data.codes.map((c) => (
+                      <tr key={c.code} className="border-t border-line"><td className="px-5 py-3 font-bold">{c.code}{c.main && <span className="ml-1.5 text-[11px] font-normal text-ink-4">main</span>}</td><td className="num px-5 py-3">{c.clicks}</td><td className="num px-5 py-3">{c.signups}</td><td className="num px-5 py-3">{c.buyers}</td><td className="num px-5 py-3">{c.conversion}%</td><td className="num px-5 py-3">{naira(c.revenue)}</td><td className="num px-5 py-3 font-bold text-brand-600">{naira(c.commission)}</td></tr>
+                    ))}</tbody>
+                  </table>
+                </div>
+                <p className="border-t border-line px-5 py-3 text-[12.5px] text-ink-4">Use a different code per channel (X, Telegram, YouTube…) to see which one brings buyers. Ask your manager for new codes.</p>
+              </Panel>
+              <Panel title="Commission, last 30 days" action={<span className="num text-[13px] text-ink-3">{naira(data.daily.reduce((t, d) => t + d.value, 0))}</span>}>
+                <Bars data={data.daily} />
+                <div className="mt-1 flex justify-between text-[11px] text-ink-4"><span>{dmy(data.daily[0].day)}</span><span>Today</span></div>
+              </Panel>
+            </>
+          )}
+          <Panel title={pro ? 'Activity' : 'Referred sales'} pad={false} action={pro && <Segmented id="aff-tab" size="sm" options={[['people', 'Referrals'], ['sales', 'Sales'], ['wd', 'Withdrawals']]} value={tab} onChange={setTab} />}>
+            <div className="overflow-x-auto">
+              {(!pro || tab === 'sales') && (
+                <table className="w-full min-w-[520px] text-[14px]">
+                  <thead><tr className="text-left text-[12.5px] text-ink-4">{['User', 'Plan', 'Date', 'Commission'].map((x) => <th key={x} className="px-5 py-3 font-medium">{x}</th>)}</tr></thead>
+                  <tbody>{(data.sales || []).map((r, i) => (
+                    <tr key={i} className="border-t border-line"><td className="px-5 py-3.5">{r.user}</td><td className="px-5 py-3.5 text-ink-3">{r.plan}</td><td className="px-5 py-3.5 text-ink-3">{dmy(r.date)}</td><td className="num px-5 py-3.5 font-bold text-brand-600">{naira(r.commission)}</td></tr>
+                  ))}</tbody>
+                </table>
+              )}
+              {pro && tab === 'people' && (
+                <table className="w-full min-w-[560px] text-[14px]">
+                  <thead><tr className="text-left text-[12.5px] text-ink-4">{['Referral', 'Joined', 'Code', 'Orders', 'Sales', 'Commission'].map((x) => <th key={x} className="px-5 py-3 font-medium">{x}</th>)}</tr></thead>
+                  <tbody>{(data.referrals || []).map((r, i) => (
+                    <tr key={i} className="border-t border-line"><td className="px-5 py-3"><div className="font-medium">{r.name}</div><div className="text-[12px] text-ink-4">{r.email}</div></td><td className="px-5 py-3 text-ink-3">{dmy(r.joined)}</td><td className="px-5 py-3">{r.code}</td><td className="num px-5 py-3">{r.orders}</td><td className="num px-5 py-3">{naira(r.revenue)}</td><td className="num px-5 py-3 font-bold text-brand-600">{naira(r.commission)}</td></tr>
+                  ))}</tbody>
+                </table>
+              )}
+              {pro && tab === 'wd' && (
+                <table className="w-full min-w-[480px] text-[14px]">
+                  <thead><tr className="text-left text-[12.5px] text-ink-4">{['Reference', 'Date', 'Amount', 'Status'].map((x) => <th key={x} className="px-5 py-3 font-medium">{x}</th>)}</tr></thead>
+                  <tbody>{(data.withdrawals || []).map((w) => (
+                    <tr key={w._id} className="border-t border-line"><td className="px-5 py-3 font-bold">{w.reference}</td><td className="px-5 py-3 text-ink-3">{dmy(w.createdAt)}</td><td className="num px-5 py-3">{naira(w.amount)}</td><td className="px-5 py-3"><Pill>{w.status}</Pill></td></tr>
+                  ))}</tbody>
+                </table>
+              )}
+              {((!pro || tab === 'sales') && !data.sales?.length) || (pro && tab === 'people' && !data.referrals?.length) || (pro && tab === 'wd' && !data.withdrawals?.length)
+                ? <div className="px-5 py-12 text-center text-[14px] text-ink-4">Nothing here yet. Share your link and it fills up as people sign up and buy.</div> : null}
+            </div>
+          </Panel>
+        </div>
+        <div className="space-y-6">
+          <Withdraw data={data} onDone={reload} />
+          {!pro && <Panel title="Become a partner"><p className="text-[13.5px] leading-relaxed text-ink-3">Bring consistent buyers and an affiliate manager can make you a partner: your own codes for each channel, click and conversion tracking, and a higher rate. Message <Link to="/dashboard/support" className="font-bold text-brand-600 underline">support</Link> to ask.</p></Panel>}
+          {!pro && !!data.withdrawals?.length && (
+            <Panel title="Withdrawals" pad={false}>{data.withdrawals.map((w) => <div key={w._id} className="flex justify-between border-t border-line px-5 py-3 text-[13.5px] first:border-0"><span>{dmy(w.createdAt)} · {w.reference}</span><span className="num font-bold">{naira(w.amount)} <span className="font-normal text-ink-4">{w.status}</span></span></div>)}</Panel>
+          )}
+          <Panel title="Rules"><ul className="list-disc space-y-1 pl-5 text-[13px] text-ink-3"><li>Commission is counted when a referral pays for a challenge.</li><li>Withdraw from {naira(data.minWithdraw)} after verifying your ID. An admin approves each withdrawal.</li><li>Buying through your own link, spam or fake accounts cancels commission.</li></ul></Panel>
         </div>
       </div>
-      <div className="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
-        {[['Sign ups', data?.signups ?? 0, ''], ['Sales', data?.sales?.length ?? 0, ''], ['Earned', data?.earned ?? 0, '₦'], ['Rate', 10, '']].map(([l, v, p]) => (
-          <div key={l} className="card p-5"><div className="text-[13px] text-ink-3">{l}</div><Counter value={v} prefix={p} suffix={l === 'Rate' ? '%' : ''} className="mt-2 block text-[24px] font-black" /></div>
-        ))}
-      </div>
-      <Panel title="Referred sales" className="mt-6" pad={false}>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[520px] text-[14px]">
-            <thead><tr className="text-left text-[12.5px] text-ink-4">{['User', 'Plan', 'Date', 'Commission'].map((h) => <th key={h} className="px-5 py-3 font-medium">{h}</th>)}</tr></thead>
-            <tbody>{(data?.sales || []).map((r, i) => (
-              <tr key={i} className="border-t border-line">
-                <td className="px-5 py-3.5">{r.user}</td><td className="px-5 py-3.5 text-ink-3">{r.plan}</td><td className="px-5 py-3.5 text-ink-3">{new Date(r.date).toLocaleDateString('en-GB')}</td>
-                <td className="num px-5 py-3.5 font-bold text-brand-600">{naira(r.commission)}</td>
-              </tr>
-            ))}</tbody>
-          </table>
-          {data && !data.sales.length && <div className="px-5 py-12 text-center text-[14px] text-ink-4">No sales yet. Share your link and every challenge your referrals buy shows here.</div>}
-        </div>
-      </Panel>
     </>
   )
 }

@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { User } from '../models/index.js'
 import { config } from '../config.js'
 import { h, parse, bad, issueToken, clearToken, auth, referral, HttpError } from '../lib/http.js'
+import { findReferrer } from '../services/affiliates.js'
 
 const r = Router()
 const limiter = rateLimit({ windowMs: 15 * 60e3, limit: 30, standardHeaders: true, legacyHeaders: false })
@@ -21,11 +22,12 @@ const Signup = z.object({
 r.post('/signup', limiter, h(async (req, res) => {
   const d = parse(Signup, req.body)
   if (await User.exists({ email: d.email.toLowerCase() })) throw bad('An account with this email already exists')
-  const referredBy = d.ref ? (await User.findOne({ referralCode: d.ref.toUpperCase() }))?._id : undefined
+  const found = d.ref ? await findReferrer(d.ref) : null
+  const referredBy = found?.user._id
   const user = await User.create({
     firstName: d.firstName, lastName: d.lastName, email: d.email, country: d.country,
     passwordHash: await bcrypt.hash(d.password, 12),
-    referralCode: referral(d.firstName), referredBy,
+    referralCode: referral(d.firstName), referredBy, referredCode: found?.code,
     role: config.admins.includes(d.email.toLowerCase()) ? 'admin' : 'trader',
   })
   issueToken(res, user)

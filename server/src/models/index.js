@@ -9,6 +9,7 @@ const PayoutMethodSchema = new Schema({
   bankName: String,
   accountName: String,
   accountNumberLast4: String,
+  accountNumber: String, // full NUBAN, so the admin can send the transfer
   network: String,
   address: String,
   isDefault: { type: Boolean, default: false },
@@ -21,7 +22,18 @@ const UserSchema = new Schema({
   lastName: { type: String, required: true, trim: true },
   country: { type: String, default: 'NG' },
   phone: String,
-  role: { type: String, enum: ['trader', 'admin'], default: 'trader' },
+  role: { type: String, enum: ['trader', 'affiliate_manager', 'admin'], default: 'trader' },
+  // Pro affiliate: assigned by an affiliate manager or admin. Gets custom codes, own rate and full tracking.
+  affiliate: {
+    pro: { type: Boolean, default: false },
+    manager: { type: Types.ObjectId, ref: 'User', index: true },
+    rate: Number, // commission % for this affiliate (default 10)
+    codes: [{ code: String, createdAt: Date }],
+    assignedAt: Date,
+    assignedBy: String,
+  },
+  refClicks: { type: Map, of: Number, default: {} }, // link clicks per referral code
+  referredCode: String, // the code this user signed up with
   kyc: {
     status: { type: String, enum: ['none', 'pending', 'approved', 'rejected'], default: 'none' },
     docType: String,
@@ -69,7 +81,10 @@ const PurchaseSchema = new Schema({
   promoCode: String,
   total: { type: Number, required: true },
   currency: { type: String, default: 'NGN' },
-  provider: { type: String, enum: ['paystack', 'paykassa', 'dev'], required: true },
+  provider: { type: String, enum: ['paystack', 'paykassa', 'alatpay', 'admin', 'dev'], required: true },
+  grantPhase: { type: String, enum: ['phase1', 'phase2', 'funded'] }, // admin-added accounts can start funded
+  grantedBy: String,
+  note: String,
   // PayKassa: what the buyer pays in crypto, and PayKassa's confirmation details
   payCoin: String, payCurrency: String, payAmount: Number,
   payAddress: String, payTag: String, payTagName: String, payInvoice: String, payExpiresAt: Date,
@@ -82,6 +97,9 @@ const PurchaseSchema = new Schema({
   affiliate: ref('User'),
   commission: { type: Number, default: 0 },
 }, { timestamps: true })
+
+// one payment transaction (ALATPay / PayKassa) can pay for one order only
+PurchaseSchema.index({ 'payTx.transaction': 1 }, { unique: true, partialFilterExpression: { 'payTx.transaction': { $type: 'string' } } })
 
 /* ---------- Trading accounts ---------- */
 const TradingAccountSchema = new Schema({
@@ -208,6 +226,7 @@ const SnapshotSchema = new Schema({
 /* ---------- Payouts, certificates, notifications ---------- */
 const PayoutSchema = new Schema({
   user: ref('User'),
+  kind: { type: String, enum: ['trading', 'affiliate'], default: 'trading', index: true }, // affiliate = commission withdrawal
   account: ref('TradingAccount'),
   reference: { type: String, unique: true },
   amount: { type: Number, required: true }, // trader share in naira
@@ -251,12 +270,30 @@ const TicketSchema = new Schema({
   topic: String,
   accountCode: String,
   message: { type: String, maxlength: 5000 },
-  status: { type: String, enum: ['open', 'closed'], default: 'open' },
+  status: { type: String, enum: ['open', 'answered', 'closed'], default: 'open', index: true },
   code: String,
+  replies: [{ from: { type: String, enum: ['admin', 'user'] }, by: String, body: { type: String, maxlength: 5000 }, at: Date }],
+}, { timestamps: true })
+
+/* ---------- Account grants: accounts an affiliate manager asks for; the admin approves them ---------- */
+const AccountGrantSchema = new Schema({
+  user: ref('User'),
+  requestedBy: ref('User'),
+  market: { type: String, enum: ['forex', 'crypto'], default: 'forex' },
+  model: { type: String, enum: ['two-step', 'one-step', 'instant'], required: true },
+  size: { type: Number, required: true },
+  phase: { type: String, enum: ['phase1', 'phase2', 'funded'] },
+  note: { type: String, maxlength: 500 },
+  status: { type: String, enum: ['pending', 'approved', 'rejected'], default: 'pending', index: true },
+  decidedBy: String,
+  decidedAt: Date,
+  reason: String,
+  account: ref('TradingAccount'),
 }, { timestamps: true })
 
 export const JournalNote = model('JournalNote', JournalNoteSchema)
 export const Ticket = model('Ticket', TicketSchema)
+export const AccountGrant = model('AccountGrant', AccountGrantSchema)
 export const User = model('User', UserSchema)
 export const Purchase = model('Purchase', PurchaseSchema)
 export const TradingAccount = model('TradingAccount', TradingAccountSchema)

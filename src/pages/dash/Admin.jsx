@@ -5,18 +5,19 @@ import { DashTitle, Panel } from './DashLayout'
 import { Segmented } from '../../components/PlanPicker'
 import { useAuth } from '../../lib/auth'
 import { get, post, put } from '../../lib/api'
-import { fmtSize, fmtMoney } from '../../data/plans'
+import { fmtSize, fmtMoney, SIZES } from '../../data/plans'
 
 // Admin console: business overview, Exness demo pool, trader accounts, payouts and KYC.
 // Every call goes to /api/admin/*, which the server only answers for admin accounts.
 const naira = (n) => fmtMoney(Math.round(Number(n) || 0))
+const bankNo = (m) => m.accountNumber || (m.accountNumberLast4 ? `••••${m.accountNumberLast4}` : '')
 const when = (d) => (d ? new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—')
 const who = (u) => (u ? `${u.firstName || ''} ${u.lastName || ''}`.trim() || u.email : '—')
 const Pill = ({ tone = 'gray', children }) => {
   const c = { green: 'bg-emerald-50 text-emerald-700', amber: 'bg-amber-50 text-amber-800', red: 'bg-red-50 text-red-700', blue: 'bg-sky-50 text-sky-700', gray: 'bg-mist text-ink-3' }[tone]
   return <span className={`inline-flex rounded-full px-2 py-0.5 text-[11.5px] font-bold ${c}`}>{children}</span>
 }
-const TONE = { active: 'green', funded: 'green', paid: 'green', approved: 'green', breached: 'red', rejected: 'red', closed: 'gray', review: 'amber', pending: 'amber', provisioning: 'amber', awaiting_link: 'amber', free: 'green', assigned: 'blue', used: 'gray', broken: 'red' }
+const TONE = { open: 'amber', answered: 'green', active: 'green', funded: 'green', paid: 'green', approved: 'green', breached: 'red', rejected: 'red', closed: 'gray', review: 'amber', pending: 'amber', provisioning: 'amber', awaiting_link: 'amber', free: 'green', assigned: 'blue', used: 'gray', broken: 'red' }
 const Stat = ({ k, v, sub }) => (
   <div className="card p-4"><div className="text-[12.5px] text-ink-3">{k}</div><div className="num mt-1 text-[24px] font-black tracking-tight">{v}</div>{sub && <div className="text-[12px] text-ink-4">{sub}</div>}</div>
 )
@@ -53,7 +54,9 @@ function Overview() {
         <Stat k="Traders" v={d ? d.users : '…'} />
         <Stat k="Active challenges" v={d ? d.active : '…'} sub={d ? `${d.funded} funded` : ''} />
         <Stat k="Breached" v={d ? d.breached : '…'} />
-        <Stat k="Payouts to review" v={d ? d.payoutsInReview : '…'} />
+        <Stat k="Withdrawals to review" v={d ? d.payoutsInReview : '…'} sub={d ? `${d.affiliateWithdrawals} are commission` : ''} />
+        <Stat k="Support waiting" v={d ? d.ticketsOpen : '…'} />
+        <Stat k="Account requests" v={d ? d.grantsPending : '…'} sub="from affiliate managers" />
         <Stat k="Revenue (paid orders)" v={d ? naira(d.revenue) : '…'} sub="free launch orders count as ₦0" />
         <Stat k="Free Exness demos" v={pool.data ? free : '…'} sub={pool.data ? `${pool.data.waiting.length} buyers waiting` : ''} />
         <Stat k="MT5 sync" v={health.data ? (bridgeOk ? 'Online' : health.data.provider === 'mock' ? 'Off here' : 'Offline') : health.err ? 'Offline' : '…'} sub={health.data?.provider === 'mock' ? 'runs on the Windows PC worker' : health.data?.account ? `on ${health.data.account.login}` : ''} />
@@ -115,21 +118,22 @@ function Accounts() {
 
 function Payouts() {
   const [status, setStatus] = useState('review')
-  const p = useLoad(`/admin/payouts?status=${status}`, [status])
+  const [kind, setKind] = useState('')
+  const p = useLoad(`/admin/payouts?status=${status}${kind ? `&kind=${kind}` : ''}`, [status, kind])
   const act = async (ref, action) => {
     const note = action === 'reject' ? prompt('Reason shown to the trader:', 'Please contact support.') : action === 'paid' ? prompt('Transfer reference (optional):', '') : undefined
     if (note === null) return
     try { await post(`/admin/payouts/${ref}/${action}`, { note }); p.reload() } catch (e) { alert(e.message) }
   }
   const rows = (p.data?.payouts || []).map((x) => (
-    <Row key={x._id}><Td className="font-bold">{x.reference}</Td><Td>{who(x.user)}<div className="text-[12px] text-ink-4">{x.user?.email}</div></Td><Td>{x.account?.code}<div className="text-[12px] text-ink-4">{x.account && fmtSize(x.account.size)}</div></Td>
+    <Row key={x._id}><Td className="font-bold">{x.reference}</Td><Td>{who(x.user)}<div className="text-[12px] text-ink-4">{x.user?.email}</div></Td><Td>{x.kind === 'affiliate' ? <Pill tone="blue">commission</Pill> : <>{x.account?.code}<div className="text-[12px] text-ink-4">{x.account && fmtSize(x.account.size)}</div></>}</Td>
       <Td className="num font-bold">{naira(x.amount)}<div className="text-[12px] font-normal text-ink-4">gross {naira(x.gross)}</div></Td>
-      <Td className="text-[12.5px]">{x.method?.type === 'bank' ? <>{x.method.bankName}<br />{x.method.accountNumber}<br />{x.method.accountName}</> : <>USDT<br />{x.method?.address}</>}</Td>
+      <Td className="text-[12.5px]">{x.method?.type === 'bank' ? <>{x.method.bankName}<br /><span className="num font-bold">{bankNo(x.method)}</span><br />{x.method.accountName}</> : <>USDT<br />{x.method?.address}</>}</Td>
       <Td><Pill tone={TONE[x.status]}>{x.status}</Pill><div className="mt-1 text-[12px] text-ink-4">{when(x.createdAt)}</div></Td>
       <Td className="space-y-1">{x.status === 'review' && <button onClick={() => act(x.reference, 'approve')} className="btn btn-sm btn-primary w-full">Approve</button>}{x.status === 'approved' && <button onClick={() => act(x.reference, 'paid')} className="btn btn-sm btn-primary w-full">Mark paid</button>}{['review', 'approved'].includes(x.status) && <button onClick={() => act(x.reference, 'reject')} className="btn btn-sm btn-ghost w-full text-red-600">Reject</button>}</Td></Row>
   ))
   return (
-    <Panel title="Payouts" pad={false} action={<select value={status} onChange={(e) => setStatus(e.target.value)} className="input h-9 w-auto text-[13px]"><option value="review">To review</option><option value="approved">Approved, not paid</option><option value="paid">Paid</option><option value="rejected">Rejected</option><option value="">All</option></select>}>
+    <Panel title="Withdrawals" pad={false} action={<div className="flex gap-2"><select value={kind} onChange={(e) => setKind(e.target.value)} className="input h-9 w-auto text-[13px]"><option value="">Profit and commission</option><option value="trading">Trading profit</option><option value="affiliate">Affiliate commission</option></select><select value={status} onChange={(e) => setStatus(e.target.value)} className="input h-9 w-auto text-[13px]"><option value="review">To review</option><option value="approved">Approved, not paid</option><option value="paid">Paid</option><option value="rejected">Rejected</option><option value="">All</option></select></div>}>
       <Table head={['Reference', 'Trader', 'Account', 'Amount', 'Pay to', 'Status', '']} rows={rows} empty={p.loading ? 'Loading…' : 'Nothing here.'} />
     </Panel>
   )
@@ -144,7 +148,7 @@ function Users() {
   }
   const list = u.data?.users || []
   const rows = [...list].sort((a, b) => (b.kyc?.status === 'pending') - (a.kyc?.status === 'pending')).map((x) => (
-    <Row key={x._id}><Td className="font-bold">{who(x)}<div className="text-[12px] font-normal text-ink-4">{x.email}</div></Td><Td>{x.role === 'admin' ? <Pill tone="blue">admin</Pill> : 'trader'}</Td><Td className="text-ink-3">{when(x.createdAt)}</Td>
+    <Row key={x._id}><Td className="font-bold">{who(x)}<div className="text-[12px] font-normal text-ink-4">{x.email}</div></Td><Td>{x.role === 'admin' ? <Pill tone="blue">admin</Pill> : x.role === 'affiliate_manager' ? <Pill tone="blue">aff. manager</Pill> : x.affiliate?.pro ? <Pill tone="green">partner</Pill> : 'trader'}</Td><Td className="text-ink-3">{when(x.createdAt)}</Td>
       <Td><Pill tone={TONE[x.kyc?.status] || 'gray'}>{x.kyc?.status || 'none'}</Pill>{x.kyc?.legalName && <div className="mt-1 text-[12px] text-ink-4">{x.kyc.legalName} · {x.kyc.docType}</div>}</Td>
       <Td>{x.kyc?.status === 'pending' && <div className="flex gap-1"><button onClick={() => kyc(x._id, 'approved')} className="btn btn-sm btn-primary">Approve</button><button onClick={() => kyc(x._id, 'rejected')} className="btn btn-sm btn-ghost text-red-600">Reject</button></div>}</Td></Row>
   ))
@@ -198,7 +202,7 @@ function Payments() {
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <div className="text-[17px] font-bold">{d.freeCheckout ? 'ON: every challenge is free' : 'OFF: buyers pay'}</div>
-            <p className="mt-1 text-[13.5px] text-ink-3">{d.freeCheckout ? 'Nobody is charged; challenges are created straight away.' : live ? 'Buyers pay in crypto through PayKassa.' : 'No payment method is set up yet, so nobody can buy. Add PayKassa below or switch free checkout on.'}</p>
+            <p className="mt-1 text-[13.5px] text-ink-3">{d.freeCheckout ? 'Nobody is charged; challenges are created straight away.' : d.alatpay.live || live ? `Buyers pay ${[d.alatpay.live && 'in naira through ALATPay', live && 'in USDT through PayKassa'].filter(Boolean).join(' or ')}.` : 'No payment method is set up yet, so nobody can buy. Add ALATPay or PayKassa below, or switch free checkout on.'}</p>
           </div>
           <button disabled={busy} onClick={() => { if (d.freeCheckout || confirm('Switch free checkout ON? Everyone gets challenges without paying until you switch it off.')) save({ freeCheckout: !d.freeCheckout }, `Free checkout switched ${d.freeCheckout ? 'off' : 'on'}`) }}
             className={`relative h-9 w-16 shrink-0 rounded-full transition ${d.freeCheckout ? 'bg-brand-500' : 'bg-line'}`} aria-label="Toggle free checkout" role="switch" aria-checked={d.freeCheckout}>
@@ -206,6 +210,7 @@ function Payments() {
           </button>
         </div>
       </Panel>
+      <AlatPay d={d} onSaved={s.reload} setMsg={setMsg} />
       <Panel title="PayKassa (crypto payments)" action={<Pill tone={live ? (d.paykassa.test ? 'amber' : 'green') : 'gray'}>{live ? (d.paykassa.test ? 'Test mode' : 'Connected') : 'Not set up'}</Pill>}>
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); save({ sciId: form.sciId, sciKey: form.sciKey || undefined, test: form.test }, 'PayKassa settings saved') }}>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -236,7 +241,182 @@ function Payments() {
   )
 }
 
-const TABS = { overview: ['Overview', Overview], payments: ['Payments', Payments], pool: ['MT5 pool', Pool], accounts: ['Accounts', Accounts], payouts: ['Payouts', Payouts], users: ['Users & KYC', Users] }
+/* ---------- Add accounts (no payment), and managers' requests ---------- */
+const MODELS = [['instant', 'Instant'], ['one-step', '1 Step'], ['two-step', '2 Step']]
+const PHASES = [['', 'Normal start (phase 1, or funded for Instant)'], ['phase1', 'Phase 1'], ['phase2', 'Phase 2'], ['funded', 'Funded']]
+function Grants() {
+  const [f, setF] = useState({ email: '', model: 'instant', size: String(SIZES[1]), phase: 'funded', note: '' })
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState(null)
+  const [status, setStatus] = useState('pending')
+  const g = useLoad(`/admin/grants${status ? `?status=${status}` : ''}`, [status])
+  const add = async (e) => {
+    e.preventDefault()
+    if (!confirm(`Create a ${f.model} ${fmtSize(Number(f.size))} account${f.phase ? ` (${f.phase})` : ''} for ${f.email}? No payment is taken.`)) return
+    setBusy(true); setMsg(null)
+    try { const r = await post('/admin/accounts/grant', { ...f, size: Number(f.size), phase: f.phase || undefined, note: f.note || undefined }); setMsg({ ok: true, t: `Created ${r.account.code} for ${f.email}.${r.account.market === 'forex' ? ' The MT5 login is handed out from the demo pool.' : ''}` }); setF({ ...f, email: '', note: '' }) }
+    catch (err) { setMsg({ ok: false, t: err.message }) } finally { setBusy(false) }
+  }
+  const decide = async (id, action) => {
+    const reason = action === 'reject' ? prompt('Reason (the manager sees it):', '') : ''
+    if (reason === null) return
+    try { await post(`/admin/grants/${id}/${action}`, { reason }); g.reload() } catch (e) { alert(e.message) }
+  }
+  const rows = (g.data?.grants || []).map((x) => (
+    <Row key={x._id}><Td className="font-bold">{who(x.user)}<div className="text-[12px] font-normal text-ink-4">{x.user?.email}</div></Td><Td>{x.model} · {fmtSize(x.size)}{x.phase ? ` · ${x.phase}` : ''}</Td><Td>{who(x.requestedBy)}<div className="text-[12px] text-ink-4">{x.note}</div></Td><Td className="text-ink-3">{when(x.createdAt)}</Td>
+      <Td><Pill tone={TONE[x.status] || 'gray'}>{x.status}</Pill>{x.account?.code && <div className="mt-1 text-[12px]">{x.account.code}</div>}{x.reason && <div className="mt-1 text-[12px] text-red-600">{x.reason}</div>}</Td>
+      <Td>{x.status === 'pending' && <div className="flex gap-1"><button onClick={() => decide(x._id, 'approve')} className="btn btn-sm btn-primary">Approve</button><button onClick={() => decide(x._id, 'reject')} className="btn btn-sm btn-ghost text-red-600">Reject</button></div>}</Td></Row>
+  ))
+  return (
+    <div className="space-y-6">
+      <Panel title="Add an account for a trader">
+        <form onSubmit={add} className="grid gap-3 md:grid-cols-2">
+          <label className="text-[13px] font-medium">Trader email<input required type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} className="input mt-1" placeholder="They must have a Cera account" /></label>
+          <label className="text-[13px] font-medium">Note (in the account history)<input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} maxLength={500} className="input mt-1" placeholder="e.g. giveaway winner, partner deal" /></label>
+          <label className="text-[13px] font-medium">Challenge<select value={f.model} onChange={(e) => setF({ ...f, model: e.target.value })} className="input mt-1">{MODELS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+          <label className="text-[13px] font-medium">Size<select value={f.size} onChange={(e) => setF({ ...f, size: e.target.value })} className="input mt-1">{SIZES.map((s) => <option key={s} value={s}>{fmtSize(s)}</option>)}</select></label>
+          <label className="text-[13px] font-medium md:col-span-2">Start in<select value={f.phase} onChange={(e) => setF({ ...f, phase: e.target.value })} className="input mt-1">{PHASES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+          <div className="md:col-span-2"><button disabled={busy} className="btn btn-md btn-primary font-bold">{busy ? 'Creating…' : 'Create account'}</button></div>
+        </form>
+        {msg && <div className={`mt-3 rounded-lg px-3 py-2 text-[13px] ${msg.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-700'}`}>{msg.t}</div>}
+        <p className="mt-3 text-[12.5px] text-ink-4">Added accounts cost nothing, are not counted as revenue, and pay no affiliate commission. A funded account follows the normal payout rules.</p>
+      </Panel>
+      <Panel title="Account requests from affiliate managers" pad={false} action={<select value={status} onChange={(e) => setStatus(e.target.value)} className="input h-9 w-auto text-[13px]"><option value="pending">Waiting</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="">All</option></select>}>
+        <Table head={['For', 'Account', 'Asked by', 'When', 'Status', '']} rows={rows} empty={g.loading ? 'Loading…' : 'No requests.'} />
+      </Panel>
+    </div>
+  )
+}
+
+/* ---------- Support inbox ---------- */
+function Support() {
+  const [status, setStatus] = useState('open')
+  const t = useLoad(`/admin/tickets${status ? `?status=${status}` : ''}`, [status])
+  const [open, setOpen] = useState(null)
+  const [reply, setReply] = useState('')
+  const [busy, setBusy] = useState(false)
+  const list = t.data?.tickets || []
+  const cur = list.find((x) => x._id === open)
+  const send = async (close) => {
+    setBusy(true)
+    try { const r = await post(`/admin/tickets/${cur._id}/reply`, { message: reply, close }); setReply(''); t.reload(); if (!r.delivered) alert(`This person was not signed in when they wrote, so the reply is saved here only. Email them at ${cur.email}.`) }
+    catch (e) { alert(e.message) } finally { setBusy(false) }
+  }
+  const setSt = async (s) => { try { await post(`/admin/tickets/${cur._id}/status`, { status: s }); t.reload() } catch (e) { alert(e.message) } }
+  return (
+    <div className="grid gap-6 xl:grid-cols-[1fr_1.3fr]">
+      <Panel title="Support messages" pad={false} action={<select value={status} onChange={(e) => { setStatus(e.target.value); setOpen(null) }} className="input h-9 w-auto text-[13px]"><option value="open">Waiting for reply</option><option value="answered">Answered</option><option value="closed">Closed</option><option value="">All</option></select>}>
+        {list.map((x) => (
+          <button key={x._id} onClick={() => setOpen(x._id)} className={`block w-full border-t border-line px-5 py-3 text-left first:border-0 hover:bg-mist/60 ${open === x._id ? 'bg-mist' : ''}`}>
+            <div className="flex justify-between gap-2 text-[13.5px]"><b className="truncate">{x.user ? who(x.user) : x.name}</b><span className="shrink-0 text-[12px] text-ink-4">{when(x.updatedAt)}</span></div>
+            <div className="text-[12.5px] text-ink-3">{x.code} · {x.topic}{x.accountCode ? ` · ${x.accountCode}` : ''}</div>
+            <div className="truncate text-[12.5px] text-ink-4">{(x.replies?.length ? x.replies[x.replies.length - 1].body : x.message)}</div>
+          </button>
+        ))}
+        {!list.length && <div className="px-5 py-10 text-center text-[13.5px] text-ink-4">{t.loading ? 'Loading…' : 'No messages here.'}</div>}
+      </Panel>
+      {cur ? (
+        <Panel title={`${cur.code} · ${cur.topic}`} action={<Pill tone={cur.status === 'open' ? 'amber' : cur.status === 'answered' ? 'green' : 'gray'}>{cur.status}</Pill>}>
+          <div className="mb-3 text-[13px] text-ink-3">{cur.user ? who(cur.user) : cur.name} · <a href={`mailto:${cur.email}?subject=${encodeURIComponent(`Cera support ${cur.code}`)}`} className="text-brand-600 underline">{cur.email}</a>{cur.user ? ' · signed in (replies reach their dashboard)' : ' · not signed in (reply by email too)'}</div>
+          <div className="space-y-3">
+            <div className="rounded-xl bg-mist p-3 text-[14px]"><div className="mb-1 text-[11.5px] text-ink-4">{when(cur.createdAt)}</div><div className="whitespace-pre-wrap">{cur.message}</div></div>
+            {(cur.replies || []).map((r, i) => <div key={i} className={`rounded-xl p-3 text-[14px] ${r.from === 'admin' ? 'ml-6 bg-brand-50' : 'bg-mist'}`}><div className="mb-1 text-[11.5px] text-ink-4">{r.from === 'admin' ? `Support (${r.by})` : 'Trader'} · {when(r.at)}</div><div className="whitespace-pre-wrap">{r.body}</div></div>)}
+          </div>
+          <textarea rows={4} value={reply} onChange={(e) => setReply(e.target.value)} placeholder="Write a reply…" className="input mt-4 h-auto py-3" />
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button disabled={busy || !reply.trim()} onClick={() => send(false)} className="btn btn-md btn-primary font-bold">Send reply</button>
+            <button disabled={busy || !reply.trim()} onClick={() => send(true)} className="btn btn-md btn-ghost">Send and close</button>
+            {cur.status !== 'closed' ? <button onClick={() => setSt('closed')} className="btn btn-md btn-ghost">Close</button> : <button onClick={() => setSt('open')} className="btn btn-md btn-ghost">Reopen</button>}
+          </div>
+        </Panel>
+      ) : <div className="card grid place-items-center p-10 text-[14px] text-ink-4">Pick a message to read and reply.</div>}
+    </div>
+  )
+}
+
+/* ---------- Affiliates and affiliate managers ---------- */
+function Affiliates() {
+  const a = useLoad('/admin/affiliates')
+  const u = useLoad('/admin/users')
+  const [edit, setEdit] = useState(null)
+  const [msg, setMsg] = useState(null)
+  const d = a.data
+  const managers = d?.managers || []
+  const setRole = async (id, role) => { try { await put(`/admin/users/${id}/role`, { role }); setMsg({ ok: true, t: role === 'affiliate_manager' ? 'Now an affiliate manager' : 'Back to trader' }); a.reload(); u.reload() } catch (e) { setMsg({ ok: false, t: e.message }) } }
+  const saveAff = async () => {
+    try { await put(`/admin/affiliates/${edit.id}`, { pro: true, rate: Number(edit.rate), codes: edit.codes, manager: edit.manager || null }); setMsg({ ok: true, t: `Saved ${edit.name}` }); setEdit(null); a.reload() } catch (e) { setMsg({ ok: false, t: e.message }) }
+  }
+  const removeAff = async (r) => { if (!confirm(`Make ${r.name} a basic affiliate again?`)) return; try { await put(`/admin/affiliates/${r.id}`, { pro: false }); a.reload() } catch (e) { setMsg({ ok: false, t: e.message }) } }
+  const [mgrEmail, setMgrEmail] = useState('')
+  const addManager = () => { const x = (u.data?.users || []).find((y) => y.email === mgrEmail.trim().toLowerCase()); if (!x) return setMsg({ ok: false, t: 'No user with that email' }); setRole(x._id, 'affiliate_manager'); setMgrEmail('') }
+  return (
+    <div className="space-y-6">
+      {msg && <div className={`rounded-lg px-3 py-2 text-[13.5px] ${msg.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-700'}`}>{msg.t}</div>}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
+        <Stat k="Managers" v={d ? managers.length : '…'} /><Stat k="Partner affiliates" v={d ? d.totals.affiliates : '…'} /><Stat k="Link clicks" v={d ? d.totals.clicks : '…'} />
+        <Stat k="Sign ups" v={d ? d.totals.signups : '…'} /><Stat k="Partner sales" v={d ? naira(d.totals.revenue) : '…'} /><Stat k="Partner commission" v={d ? naira(d.totals.commission) : '…'} />
+      </div>
+      <Panel title="Affiliate managers" pad={false} action={<div className="flex gap-2"><input value={mgrEmail} onChange={(e) => setMgrEmail(e.target.value)} placeholder="User email" className="input h-9 w-56 text-[13px]" /><button onClick={addManager} className="btn btn-sm btn-primary">Make manager</button></div>}>
+        <Table head={['Manager', 'Affiliates', 'Sign ups', 'Buyers', 'Sales', 'Commission', '']} empty={a.loading ? 'Loading…' : 'No managers yet. Make one with their email.'} rows={managers.map((m) => (
+          <Row key={m.id}><Td className="font-bold">{m.name}<div className="text-[12px] font-normal text-ink-4">{m.email}</div></Td><Td className="num">{m.affiliates}</Td><Td className="num">{m.signups}</Td><Td className="num">{m.buyers}</Td><Td className="num">{naira(m.revenue)}</Td><Td className="num">{naira(m.commission)}</Td>
+            <Td><button onClick={() => confirm(`Remove ${m.name} as a manager? Their affiliates stay partners, managed by you.`) && setRole(m.id, 'trader')} className="btn btn-sm btn-ghost text-red-600">Remove</button></Td></Row>
+        ))} />
+      </Panel>
+      <Panel title="Partner affiliates" pad={false}>
+        <Table head={['Affiliate', 'Manager', 'Rate', 'Codes', 'Clicks', 'Sign ups', 'Buyers', 'Sales', 'Unpaid', '']} empty={a.loading ? 'Loading…' : 'No partner affiliates yet.'} rows={(d?.affiliates || []).map((r) => (
+          <Row key={r.id}><Td className="font-bold">{r.name}<div className="text-[12px] font-normal text-ink-4">{r.email}</div></Td><Td>{r.managerName}</Td><Td className="num">{r.rate}%</Td><Td className="text-[12.5px]">{r.codes.map((c) => c.code).join(', ')}</Td>
+            <Td className="num">{r.clicks}</Td><Td className="num">{r.signups}</Td><Td className="num">{r.buyers}</Td><Td className="num">{naira(r.revenue)}</Td><Td className="num">{naira(r.available)}</Td>
+            <Td><div className="flex gap-1"><button onClick={() => setEdit({ id: r.id, name: r.name, rate: String(r.rate), codes: r.codes.filter((c) => !c.main).map((c) => c.code).join(', '), manager: r.manager ? String(r.manager) : '' })} className="btn btn-sm btn-ghost">Edit</button><button onClick={() => removeAff(r)} className="btn btn-sm btn-ghost text-red-600">Remove</button></div></Td></Row>
+        ))} />
+      </Panel>
+      <Panel title="Top affiliates by sales (all)" pad={false}>
+        <Table head={['Affiliate', 'Sales', 'Revenue', 'Commission', '']} empty={a.loading ? 'Loading…' : 'No referral sales yet.'} rows={(d?.top || []).map((r) => (
+          <Row key={r.id}><Td className="font-bold">{r.name}<div className="text-[12px] font-normal text-ink-4">{r.email}</div></Td><Td className="num">{r.sales}</Td><Td className="num">{naira(r.revenue)}</Td><Td className="num">{naira(r.commission)}</Td>
+            <Td>{r.pro ? <Pill tone="green">partner</Pill> : <button onClick={() => setEdit({ id: r.id, name: r.name, rate: '10', codes: '', manager: '' })} className="btn btn-sm btn-ghost">Make partner</button>}</Td></Row>
+        ))} />
+      </Panel>
+      {edit && (
+        <Panel title={`Partner deal: ${edit.name}`}>
+          <div className="grid gap-3 md:grid-cols-3">
+            <label className="text-[13px] font-medium">Commission % (0–50)<input type="number" min="0" max="50" step="0.5" value={edit.rate} onChange={(e) => setEdit({ ...edit, rate: e.target.value })} className="input mt-1" /></label>
+            <label className="text-[13px] font-medium">Custom codes<input value={edit.codes} onChange={(e) => setEdit({ ...edit, codes: e.target.value })} placeholder="CODE1, CODE2" className="input mt-1" /></label>
+            <label className="text-[13px] font-medium">Manager<select value={edit.manager} onChange={(e) => setEdit({ ...edit, manager: e.target.value })} className="input mt-1"><option value="">None (you)</option>{managers.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>
+          </div>
+          <div className="mt-3 flex gap-2"><button onClick={saveAff} className="btn btn-md btn-primary font-bold">Save</button><button onClick={() => setEdit(null)} className="btn btn-md btn-ghost">Cancel</button></div>
+        </Panel>
+      )}
+    </div>
+  )
+}
+
+function AlatPay({ d, onSaved, setMsg }) {
+  const a = d.alatpay
+  const [f, setF] = useState({ businessId: a.businessId, publicKey: a.publicKey, secretKey: '', webhookSecret: '' })
+  const [busy, setBusy] = useState(false)
+  const save = async (body, ok) => { setBusy(true); try { await put('/admin/settings/payments', { alatpay: body }); setF((x) => ({ ...x, secretKey: '', webhookSecret: '' })); onSaved(); setMsg({ ok: true, t: ok }) } catch (e) { setMsg({ ok: false, t: e.message }) } finally { setBusy(false) } }
+  return (
+    <Panel title="ALATPay (naira payments)" action={<Pill tone={a.live ? (a.hasWebhookSecret ? 'green' : 'amber') : 'gray'}>{a.live ? (a.hasWebhookSecret ? 'Connected' : 'Add webhook secret') : 'Not set up'}</Pill>}>
+      <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); save({ businessId: f.businessId, publicKey: f.publicKey, secretKey: f.secretKey || undefined, webhookSecret: f.webhookSecret || undefined }, 'ALATPay settings saved') }}>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="block text-[13px] font-medium">Business ID<input className="input mt-1" value={f.businessId} onChange={(e) => setF({ ...f, businessId: e.target.value })} autoComplete="off" placeholder="From ALATPay > Business" /></label>
+          <label className="block text-[13px] font-medium">Public key<input className="input mt-1" value={f.publicKey} onChange={(e) => setF({ ...f, publicKey: e.target.value })} autoComplete="off" placeholder="Used by the payment popup" /></label>
+          <label className="block text-[13px] font-medium">Secret key<input className="input mt-1" type="password" value={f.secretKey} onChange={(e) => setF({ ...f, secretKey: e.target.value })} autoComplete="new-password" placeholder={a.hasSecret ? 'Saved. Leave blank to keep it' : 'Checks every payment with ALATPay'} /></label>
+          <label className="block text-[13px] font-medium">Webhook secret key<input className="input mt-1" type="password" value={f.webhookSecret} onChange={(e) => setF({ ...f, webhookSecret: e.target.value })} autoComplete="new-password" placeholder={a.hasWebhookSecret ? 'Saved. Leave blank to keep it' : 'Verifies ALATPay notifications'} /></label>
+        </div>
+        {a.unreadable && <div className="rounded-lg bg-red-50 px-3 py-2 text-[13px] text-red-700">A saved key can't be read on this server (SECRETS_KEY changed). Enter it again.</div>}
+        <div className="flex flex-wrap gap-2">
+          <button disabled={busy} className="btn btn-md btn-primary">{busy ? 'Saving…' : 'Save'}</button>
+          {a.hasSecret && <button type="button" disabled={busy} onClick={async () => { setBusy(true); try { const t = await post('/admin/settings/payments/alatpay-test'); setMsg({ ok: t.ok, t: t.message }) } catch (e) { setMsg({ ok: false, t: e.message }) } finally { setBusy(false) } }} className="btn btn-md btn-ghost">Test connection</button>}
+          {(a.hasSecret || a.businessId) && <button type="button" disabled={busy} onClick={() => confirm('Remove all ALATPay keys? Naira payments stop until you add them again.') && save({ clear: true }, 'ALATPay disconnected')} className="btn btn-md btn-ghost text-red-600">Disconnect</button>}
+        </div>
+        <div className="flex items-center gap-2 rounded-xl bg-mist px-3 py-2"><div className="min-w-0 flex-1"><div className="text-[11.5px] text-ink-4">Paste into ALATPay > Business > Webhook URL</div><div className="truncate font-mono text-[12.5px]">{a.webhookUrl}</div></div><button type="button" onClick={() => navigator.clipboard?.writeText(a.webhookUrl).then(() => setMsg({ ok: true, t: 'Webhook URL copied' }))} className="btn btn-sm btn-ghost">Copy</button></div>
+        <p className="text-[12.5px] text-ink-4">Secret keys are stored encrypted and never shown again. Every payment is checked with ALATPay using the secret key before an account is created, so a faked payment can't create one. When ALATPay is set up, buyers pay in naira by default; if PayKassa is also on they can pick USDT.</p>
+      </form>
+    </Panel>
+  )
+}
+
+const TABS = { overview: ['Overview', Overview], payouts: ['Withdrawals', Payouts], grants: ['Add account', Grants], support: ['Support', Support], affiliates: ['Affiliates', Affiliates], payments: ['Payments', Payments], accounts: ['Accounts', Accounts], pool: ['MT5 pool', Pool], users: ['Users & KYC', Users] }
 
 export default function Admin() {
   const { user } = useAuth()
@@ -245,7 +425,8 @@ export default function Admin() {
   const View = TABS[tab][1]
   return (
     <>
-      <DashTitle title="Admin" sub="Run Cera Funded: demos, traders, payouts and verification." action={<Segmented id="admin-tab" options={Object.entries(TABS).map(([k, [l]]) => [k, l])} value={tab} onChange={setTab} />} />
+      <DashTitle title="Admin" sub="Run Cera Funded: withdrawals, accounts, support, affiliates, payments and demos." />
+      <div className="-mx-1 mb-6 overflow-x-auto px-1 pb-1"><Segmented id="admin-tab" size="sm" options={Object.entries(TABS).map(([k, [l]]) => [k, l])} value={tab} onChange={setTab} /></div>
       <View key={tab} />
     </>
   )

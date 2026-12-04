@@ -73,7 +73,9 @@ publicExtra.get('/payouts/recent', h(async (req, res) => {
 
 publicExtra.post('/contact', h(async (req, res) => {
   const d = parse(z.object({ name: z.string().min(2).max(80), email: z.string().email(), topic: z.string().max(60), accountCode: z.string().max(20).optional(), message: z.string().min(5).max(5000) }), req.body)
-  const t = await Ticket.create({ ...d, code: `CS${randomInt(10000, 99999)}` })
+  // a signed-in visitor's message is linked to their account, so replies reach their dashboard
+  const signedIn = await (async () => { try { const jwt = (await import('jsonwebtoken')).default; const tok = req.cookies?.cera_token; return tok ? await User.findById(jwt.verify(tok, config.jwtSecret).sub).select('_id').lean() : null } catch { return null } })()
+  const t = await Ticket.create({ ...d, user: signedIn?._id, code: `CS${randomInt(10000, 99999)}` })
   res.status(201).json({ ticket: t.code })
 }))
 

@@ -66,21 +66,8 @@ function Password({ label = 'Password', ...p }) {
   )
 }
 
-const Social = () => (
-  <>
-    <div className="grid grid-cols-2 gap-3">
-      <button type="button" className="btn btn-md btn-ghost">
-        <svg width="18" height="18" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.5 12.3c0-.8-.1-1.5-.2-2.2H12v4.2h5.9a5 5 0 0 1-2.2 3.3v2.7h3.6c2-1.9 3.2-4.7 3.2-8Z"/><path fill="#34A853" d="M12 23c3 0 5.5-1 7.3-2.7l-3.6-2.7c-1 .7-2.2 1.1-3.7 1.1-2.9 0-5.3-1.9-6.2-4.5H2.1v2.8A11 11 0 0 0 12 23Z"/><path fill="#FBBC05" d="M5.8 14.2a6.6 6.6 0 0 1 0-4.3V7H2.1a11 11 0 0 0 0 10l3.7-2.8Z"/><path fill="#EA4335" d="M12 5.4c1.6 0 3.1.6 4.2 1.7l3.2-3.2A11 11 0 0 0 2.1 7l3.7 2.9C6.7 7.3 9.1 5.4 12 5.4Z"/></svg>
-        Google
-      </button>
-      <button type="button" className="btn btn-md btn-ghost">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M17.8 3h3.1l-6.8 7.7L22 21h-6.2l-4.9-6.4L5.3 21H2.2l7.2-8.3L1.8 3h6.4l4.4 5.8L17.8 3Z"/></svg>
-        X
-      </button>
-    </div>
-    <div className="my-6 flex items-center gap-3 text-[12px] text-ink-4"><span className="h-px flex-1 bg-line" />or with email<span className="h-px flex-1 bg-line" /></div>
-  </>
-)
+// referral code saved when the visitor first landed with ?ref= (see App.jsx)
+const storedRef = () => { try { return localStorage.getItem('cera_ref') } catch { return null } }
 
 function FormError({ error }) {
   if (!error) return null
@@ -102,7 +89,6 @@ export function Login() {
   if (ready && user && !busy) return <Navigate to={safeNext(params)} replace />
   return (
     <AuthLayout title="Welcome back" sub="Log in to your trader dashboard." foot={<>New to Cera? <Link to={withNext('/signup', params)} className="font-medium text-brand-600 hover:underline">Create an account</Link></>}>
-      <Social />
       <form className="space-y-4" onSubmit={submit}>
         <FormError error={error} />
         <Field label="Email"><input name="email" type="email" required className="input" placeholder="you@email.com" autoComplete="email" /></Field>
@@ -130,17 +116,16 @@ export function Signup() {
     const f = Object.fromEntries(new FormData(e.currentTarget))
     setBusy(true); setError('')
     try {
-      await signup({ firstName: f.firstName, lastName: f.lastName, email: f.email, password: pw, country: f.country === 'OTHER' ? 'XX' : f.country, ref: params.get('ref') || undefined })
+      await signup({ firstName: f.firstName, lastName: f.lastName, email: f.email, password: pw, country: f.country === 'OTHER' ? 'XX' : f.country, ref: params.get('ref') || storedRef() || undefined })
       nav(safeNext(params), { replace: true })
     } catch (err) { setError(err.details ? Object.values(err.details).flat()[0] || err.message : err.message) } finally { setBusy(false) }
   }
   if (ready && user && !busy) return <Navigate to={safeNext(params)} replace />
   return (
     <AuthLayout title="Create your account" sub="Takes under a minute. No card needed to sign up." foot={<>Already have an account? <Link to={withNext('/login', params)} className="font-medium text-brand-600 hover:underline">Log in</Link></>}>
-      <Social />
       <form className="space-y-4" onSubmit={submit}>
         <FormError error={error} />
-        {params.get('ref') && <div className="rounded-xl bg-brand-50 px-3.5 py-2.5 text-[13.5px] text-brand-800">Referred by code <b>{params.get('ref')}</b></div>}
+        {(params.get('ref') || storedRef()) && <div className="rounded-xl bg-brand-50 px-3.5 py-2.5 text-[13.5px] text-brand-800">Referred by code <b>{params.get('ref') || storedRef()}</b></div>}
         <div className="grid grid-cols-2 gap-3">
           <Field label="First name"><input name="firstName" required className="input" autoComplete="given-name" /></Field>
           <Field label="Last name"><input name="lastName" required className="input" autoComplete="family-name" /></Field>

@@ -1,6 +1,10 @@
 import { Router } from 'express'
 import { z } from 'zod'
-import { User, TradingAccount, Payout, Certificate, Purchase } from '../models/index.js'
+import { User, TradingAccount, Payout, Certificate, Purchase, Ticket, AccountGrant } from '../models/index.js'
+import { grantAccount } from '../services/provisioning.js'
+import { alatpayTest } from '../services/alatpay.js'
+import { setPro, removePro, teamStats, affiliateStats } from '../services/affiliates.js'
+import { SIZES } from '../services/plans.js'
 import { h, parse, bad, notFound, auth, adminOnly, certCode, displayName } from '../lib/http.js'
 import { linkMt5, syncAccount, addSlots, recycleSlot, poolSummary, provider, bridge } from '../services/forex.js'
 import { Mt5Slot } from '../models/index.js'
@@ -12,12 +16,13 @@ const r = Router()
 r.use(auth, adminOnly)
 
 r.get('/overview', h(async (req, res) => {
+  const [tickets, grants, affReview] = await Promise.all([Ticket.countDocuments({ status: 'open' }), AccountGrant.countDocuments({ status: 'pending' }), Payout.countDocuments({ status: 'review', kind: 'affiliate' })])
   const [users, active, breached, funded, review, revenue] = await Promise.all([
     User.countDocuments(), TradingAccount.countDocuments({ status: 'active' }), TradingAccount.countDocuments({ status: 'breached' }),
     TradingAccount.countDocuments({ phase: 'funded', status: 'active' }), Payout.countDocuments({ status: 'review' }),
     Purchase.aggregate([{ $match: { status: 'paid' } }, { $group: { _id: null, total: { $sum: '$total' } } }]),
   ])
-  res.json({ users, active, breached, funded, payoutsInReview: review, revenue: revenue[0]?.total || 0 })
+  res.json({ users, active, breached, funded, payoutsInReview: review, affiliateWithdrawals: affReview, ticketsOpen: tickets, grantsPending: grants, revenue: revenue[0]?.total || 0 })
 }))
 
 // .lean() skips the model's toJSON, so drop password hashes and reset tokens explicitly
@@ -49,15 +54,21 @@ r.post('/accounts/:code/link-mt5', h(async (req, res) => {
   res.json({ account: await syncAccount(a) })
 }))
 
-r.get('/payouts', h(async (req, res) => res.json({ payouts: await Payout.find(req.query.status ? { status: req.query.status } : {}).populate('user', 'email firstName lastName').populate('account', 'code market size').sort({ createdAt: -1 }).lean() })))
+r.get('/payouts', h(async (req, res) => res.json({ payouts: await Payout.find({ ...(req.query.status ? { status: req.query.status } : {}), ...(req.query.kind ? { kind: req.query.kind } : {}) }).populate('user', 'email firstName lastName').populate('account', 'code market size').sort({ createdAt: -1 }).lean() })))
 
 r.post('/payouts/:ref/:action', h(async (req, res) => {
   const p = await Payout.findOne({ reference: req.params.ref })
   if (!p) throw notFound()
   const action = req.params.action
   const now = new Date()
-  if (action === 'approve' && p.status === 'review') {
+  if (action === 'approve' && p.status === 'review' && p.kind === 'affiliate') {
+    // commission withdrawal: no account or certificate, the amount is already reserved from the affiliate balance
+    p.status = 'approved'
+    p.timeline.push({ status: 'approved', at: now })
+    await notify(p.user, 'payout', 'Commission withdrawal approved', `₦${p.amount.toLocaleString('en-NG')} is approved and will be sent shortly.`)
+  } else if (action === 'approve' && p.status === 'review') {
     const a = await TradingAccount.findById(p.account)
+    if (!a || a.status !== 'active') throw bad(`This account is ${a?.status || 'missing'}, so the payout cannot be approved`)
     const u = await User.findById(p.user)
     // reset profit: the gross withdrawn comes off the balance
     a.balance -= p.gross
@@ -75,7 +86,7 @@ r.post('/payouts/:ref/:action', h(async (req, res) => {
   } else if (action === 'paid' && p.status === 'approved') {
     p.status = 'paid'
     p.timeline.push({ status: 'paid', at: now, note: req.body?.note })
-    await notify(p.user, 'payout', 'Payout sent', `₦${p.amount.toLocaleString('en-NG')} is on its way to your ${p.method.type === 'bank' ? p.method.bankName : 'USDT wallet'}.`)
+    await notify(p.user, 'payout', p.kind === 'affiliate' ? 'Commission sent' : 'Payout sent', `₦${p.amount.toLocaleString('en-NG')} is on its way to your ${p.method.type === 'bank' ? p.method.bankName : 'USDT wallet'}.`)
   } else if (action === 'reject' && ['review', 'approved'].includes(p.status)) {
     p.status = 'rejected'
     p.timeline.push({ status: 'rejected', at: now, note: req.body?.note })
@@ -88,6 +99,7 @@ r.post('/payouts/:ref/:action', h(async (req, res) => {
 /* ---------- Payments: free-checkout switch and PayKassa keys ---------- */
 r.get('/settings/payments', h(async (req, res) => res.json(paymentSettingsView())))
 r.post('/settings/payments/test', h(async (req, res) => res.json(await paykassaTest())))
+r.post('/settings/payments/alatpay-test', h(async (req, res) => res.json(await alatpayTest())))
 // The public IP this server uses for outgoing calls (what PayKassa sees), for PayKassa's "allowed IP addresses".
 r.get('/settings/outbound-ip', h(async (req, res) => {
   const ask = async (url, pick) => { try { const r = await fetch(url, { signal: AbortSignal.timeout(6000) }); return pick(await r.text()) } catch { return null } }
@@ -102,10 +114,112 @@ r.put('/settings/payments', h(async (req, res) => {
   const d = parse(z.object({
     freeCheckout: z.boolean().nullable().optional(), sciId: z.string().max(100).optional(), sciKey: z.string().max(300).optional(),
     test: z.boolean().optional(), clearKey: z.boolean().optional(),
+    alatpay: z.object({ businessId: z.string().max(100).optional(), publicKey: z.string().max(300).optional(), secretKey: z.string().max(300).optional(), webhookSecret: z.string().max(300).optional(), clear: z.boolean().optional() }).optional(),
   }), req.body)
   const view = await savePaymentSettings(d, req.user.email)
-  console.log(`[settings] payments updated by ${req.user.email}: free=${view.freeCheckout}, paykassa=${view.paykassa.sciId ? 'set' : 'off'}${view.paykassa.test ? ' (test)' : ''}`)
+  console.log(`[settings] payments updated by ${req.user.email}: free=${view.freeCheckout}, paykassa=${view.paykassa.sciId ? 'set' : 'off'}${view.paykassa.test ? ' (test)' : ''}, alatpay=${view.alatpay.live ? 'on' : 'off'}`)
   res.json(view)
+}))
+
+/* ---------- Roles: make someone an affiliate manager ---------- */
+r.put('/users/:id/role', h(async (req, res) => {
+  const d = parse(z.object({ role: z.enum(['trader', 'affiliate_manager']) }), req.body)
+  const u = await User.findById(req.params.id)
+  if (!u) throw notFound()
+  if (u.role === 'admin') throw bad('Admins are set with ADMIN_EMAILS on the server')
+  u.role = d.role
+  if (d.role === 'affiliate_manager' && u.affiliate?.pro) u.affiliate = { pro: false }
+  await u.save()
+  if (d.role === 'trader') await User.updateMany({ 'affiliate.manager': u._id }, { $unset: { 'affiliate.manager': 1 } }) // their affiliates stay pro, now managed by the admin
+  else await notify(u._id, 'system', 'You are an affiliate manager', 'Open Affiliate manager in your dashboard to add affiliates, give them custom links and track their results.')
+  console.log(`[admin] ${req.user.email} set ${u.email} role=${d.role}`)
+  res.json({ ok: true, role: u.role })
+}))
+
+/* ---------- Affiliates: every manager and pro affiliate, with performance ---------- */
+r.get('/affiliates', h(async (req, res) => {
+  const managers = await User.find({ role: 'affiliate_manager' }).select('firstName lastName email createdAt').lean()
+  const pros = await User.find({ 'affiliate.pro': true })
+  const all = await teamStats(pros)
+  const name = Object.fromEntries(managers.map((m) => [String(m._id), `${m.firstName} ${m.lastName}`.trim()]))
+  const rows = all.rows.map((r) => ({ ...r, managerName: r.manager ? name[String(r.manager)] || 'removed' : 'Admin' }))
+  const mgr = managers.map((m) => {
+    const mine = rows.filter((r) => String(r.manager) === String(m._id))
+    const sum = (k) => mine.reduce((t, r) => t + (r[k] || 0), 0)
+    return { id: m._id, name: name[String(m._id)], email: m.email, since: m.createdAt, affiliates: mine.length, signups: sum('signups'), buyers: sum('buyers'), revenue: sum('revenue'), commission: sum('earned') }
+  })
+  // best basic affiliates too, so the admin can spot who to promote
+  const top = await Purchase.aggregate([{ $match: { status: 'paid', commission: { $gt: 0 } } }, { $group: { _id: '$affiliate', sales: { $sum: 1 }, revenue: { $sum: '$total' }, commission: { $sum: '$commission' } } }, { $sort: { revenue: -1 } }, { $limit: 20 }])
+  const topUsers = await User.find({ _id: { $in: top.map((t) => t._id) } }).select('firstName lastName email affiliate.pro').lean()
+  res.json({ managers: mgr, affiliates: rows, totals: all.totals, top: top.map((t) => { const u = topUsers.find((x) => String(x._id) === String(t._id)); return { id: t._id, name: u ? `${u.firstName} ${u.lastName}` : '—', email: u?.email, pro: Boolean(u?.affiliate?.pro), sales: t.sales, revenue: t.revenue, commission: t.commission } }) })
+}))
+r.get('/affiliates/:id', h(async (req, res) => {
+  const u = await User.findById(req.params.id)
+  if (!u) throw notFound()
+  res.json({ affiliate: { id: u._id, name: `${u.firstName} ${u.lastName}`, email: u.email, pro: Boolean(u.affiliate?.pro) }, stats: await affiliateStats(u) })
+}))
+// Admin sets a pro affiliate directly: rate up to 50%, codes, and which manager (or none)
+r.put('/affiliates/:id', h(async (req, res) => {
+  const d = parse(z.object({ pro: z.boolean(), rate: z.number().min(0).max(50).optional(), codes: z.union([z.string(), z.array(z.string())]).optional(), manager: z.string().nullable().optional() }), req.body)
+  const u = await User.findById(req.params.id)
+  if (!u) throw notFound()
+  if (!d.pro) { await removePro(u); return res.json({ ok: true }) }
+  if (u.role !== 'trader') throw bad('Managers and admins cannot be affiliates')
+  if (d.manager && !(await User.exists({ _id: d.manager, role: 'affiliate_manager' }))) throw bad('That manager does not exist')
+  try { await setPro(u, { rate: d.rate, codes: d.codes, managerId: d.manager === undefined ? undefined : d.manager, by: req.user.email, maxRate: 50 }) } catch (e) { throw bad(e.message) }
+  res.json({ ok: true, affiliate: u.affiliate })
+}))
+
+/* ---------- Add an account for a trader (no payment), and approve managers' requests ---------- */
+const GrantIn = z.object({ email: z.string().email(), market: z.enum(['forex', 'crypto']).default('forex'), model: z.enum(['two-step', 'one-step', 'instant']), size: z.number().int(), phase: z.enum(['phase1', 'phase2', 'funded']).optional(), note: z.string().max(500).optional() })
+r.post('/accounts/grant', h(async (req, res) => {
+  const d = parse(GrantIn, req.body)
+  if (!SIZES.includes(d.size)) throw bad('Pick one of the account sizes')
+  const u = await User.findOne({ email: d.email.toLowerCase() })
+  if (!u) throw notFound('No Cera account with that email')
+  const p = await grantAccount({ userId: u._id, market: d.market, model: d.model, size: d.size, phase: d.phase, note: d.note, by: req.user.email })
+  console.log(`[admin] ${req.user.email} added ${p.account} (${d.model} ${d.size}${d.phase ? ` ${d.phase}` : ''}) for ${u.email}`)
+  res.status(201).json({ account: await TradingAccount.findById(p.account).lean() })
+}))
+r.get('/grants', h(async (req, res) => res.json({ grants: await AccountGrant.find(req.query.status ? { status: req.query.status } : {}).populate('user', 'firstName lastName email').populate('requestedBy', 'firstName lastName email').populate('account', 'code').sort({ createdAt: -1 }).limit(200).lean() })))
+r.post('/grants/:id/:action', h(async (req, res) => {
+  const g = await AccountGrant.findOne({ _id: req.params.id, status: 'pending' })
+  if (!g) throw bad('Request not found or already decided')
+  if (req.params.action === 'approve') {
+    // mark first, so a double click can't create two accounts
+    const locked = await AccountGrant.findOneAndUpdate({ _id: g._id, status: 'pending' }, { $set: { status: 'approved', decidedBy: req.user.email, decidedAt: new Date() } }, { new: true })
+    if (!locked) throw bad('Already decided')
+    let p
+    try { p = await grantAccount({ userId: g.user, market: g.market, model: g.model, size: g.size, phase: g.phase, note: `Requested by manager${g.note ? `: ${g.note}` : ''}`, by: req.user.email }) }
+    catch (e) { await AccountGrant.updateOne({ _id: g._id }, { $set: { status: 'pending' }, $unset: { decidedBy: 1, decidedAt: 1 } }); throw bad(`Could not create the account: ${e.message}`) }
+    locked.account = p.account
+    await locked.save()
+    await notify(g.requestedBy, 'account', 'Account request approved', `The ${g.model} ₦${g.size.toLocaleString('en-NG')} account you asked for was created.`)
+  } else if (req.params.action === 'reject') {
+    Object.assign(g, { status: 'rejected', reason: String(req.body?.reason || '').slice(0, 300), decidedBy: req.user.email, decidedAt: new Date() })
+    await g.save()
+    await notify(g.requestedBy, 'account', 'Account request not approved', g.reason || `The ${g.model} ₦${g.size.toLocaleString('en-NG')} request was not approved.`)
+  } else throw bad('Unknown action')
+  res.json({ ok: true })
+}))
+
+/* ---------- Support inbox ---------- */
+r.get('/tickets', h(async (req, res) => res.json({ tickets: await Ticket.find(req.query.status ? { status: req.query.status } : {}).populate('user', 'firstName lastName email').sort({ updatedAt: -1 }).limit(200).lean() })))
+r.post('/tickets/:id/reply', h(async (req, res) => {
+  const d = parse(z.object({ message: z.string().min(1).max(5000), close: z.boolean().optional() }), req.body)
+  const t = await Ticket.findById(req.params.id)
+  if (!t) throw notFound()
+  t.replies.push({ from: 'admin', by: req.user.email, body: d.message, at: new Date() })
+  t.status = d.close ? 'closed' : 'answered'
+  await t.save()
+  if (t.user) await notify(t.user, 'system', `Support replied (${t.code})`, d.message.slice(0, 280))
+  res.json({ ticket: t, delivered: Boolean(t.user) })
+}))
+r.post('/tickets/:id/status', h(async (req, res) => {
+  const d = parse(z.object({ status: z.enum(['open', 'closed']) }), req.body)
+  const t = await Ticket.findByIdAndUpdate(req.params.id, { $set: { status: d.status } }, { new: true })
+  if (!t) throw notFound()
+  res.json({ ticket: t })
 }))
 
 /* ---------- MT5 pool: Exness demos we open and hand out ---------- */

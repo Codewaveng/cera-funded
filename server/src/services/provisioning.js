@@ -2,12 +2,13 @@
 import { createHmac } from 'node:crypto'
 import { Purchase, TradingAccount, User } from '../models/index.js'
 import { config } from '../config.js'
-import { accountCode, watDayKey } from '../lib/http.js'
+import { accountCode, watDayKey, purchaseRef } from '../lib/http.js'
 import { rulesFor, firstPhase } from './plans.js'
 import { assignPending } from './forex.js'
 import { notify } from './risk.js'
 
 export const paystackLive = () => Boolean(config.paystack.secret)
+export const DEFAULT_RATE = 10 // % commission for a basic affiliate
 
 export async function paystackInit(purchase, email) {
   const r = await fetch('https://api.paystack.co/transaction/initialize', {
@@ -42,7 +43,7 @@ export async function fulfil(purchaseId, paidAmount) {
     throw new Error('Paid amount does not match the order total')
   }
   const user = await User.findById(p.user)
-  const phase = firstPhase(p.model)
+  const phase = p.grantPhase || firstPhase(p.model)
   const crypto = p.market === 'crypto'
   const acct = await TradingAccount.create({
     user: p.user, code: await uniqueCode(), market: p.market, model: p.model, size: p.size,
@@ -50,10 +51,15 @@ export async function fulfil(purchaseId, paidAmount) {
     phase, status: crypto ? 'active' : 'provisioning', rules: rulesFor(p.market, p.model, phase),
     balance: p.size, equity: p.size, highWater: p.size, dayStartBalance: p.size, dayKey: watDayKey(),
     fundedAt: phase === 'funded' ? new Date() : undefined,
-    history: [{ at: new Date(), event: 'created', note: `${p.reference}` }],
+    history: [{ at: new Date(), event: p.provider === 'admin' ? 'added by admin' : 'created', note: `${p.reference}${p.grantedBy ? ` by ${p.grantedBy}` : ''}${p.note ? `: ${p.note}` : ''}` }],
   })
   p.account = acct._id
-  if (user.referredBy) { p.affiliate = user.referredBy; p.commission = Math.round(p.total * 0.1) }
+  if (user.referredBy && p.total > 0) {
+    // commission at the referrer's own rate: 10% by default, or what their manager / admin set for a pro affiliate
+    const ref = await User.findById(user.referredBy).select('affiliate').lean()
+    const rate = ref?.affiliate?.pro && Number.isFinite(ref.affiliate.rate) ? ref.affiliate.rate : DEFAULT_RATE
+    p.affiliate = user.referredBy; p.commission = Math.round(p.total * rate / 100)
+  }
   await p.save()
   await notify(p.user, 'account', `${acct.code} is ready`, crypto ? 'Your Hyperliquid challenge is live. Open the terminal and start trading.' : 'Your Exness MT5 login is being set up. It appears on the account page in a moment.')
 
@@ -62,4 +68,13 @@ export async function fulfil(purchaseId, paidAmount) {
     try { await assignPending() } catch (e) { await TradingAccount.updateOne({ _id: acct._id }, { $set: { 'mt5.lastError': e.message } }) }
   }
   return p
+}
+
+/** Admin: create an account for a trader without payment (optionally starting funded). */
+export async function grantAccount({ userId, market = 'forex', model, size, phase, note, by }) {
+  const p = await Purchase.create({
+    user: userId, market, model, size, platform: market === 'crypto' ? 'Hyperliquid' : 'MT5', listPrice: 0, discount: 0,
+    total: 0, test: true, provider: 'admin', reference: purchaseRef(), grantPhase: phase || undefined, grantedBy: by, note,
+  })
+  return fulfil(p._id, null)
 }

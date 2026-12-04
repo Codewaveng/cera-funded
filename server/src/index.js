@@ -14,6 +14,7 @@ import publicRoutes from './routes/public.js'
 import authRoutes from './routes/auth.js'
 import traderRoutes from './routes/trader.js'
 import adminRoutes from './routes/admin.js'
+import managerRoutes from './routes/manager.js'
 import { publicExtra, traderExtra } from './routes/extra.js'
 import { startFeed, feed, mids, source } from './services/hyperliquid.js'
 import { startCryptoEngine } from './services/crypto.js'
@@ -26,11 +27,12 @@ app.use(helmet({
   contentSecurityPolicy: {
     directives: {
       defaultSrc: ["'self'"],
-      scriptSrc: ["'self'"],
+      scriptSrc: ["'self'", 'https://web.alatpay.ng'], // ALATPay checkout popup
       styleSrc: ["'self'", "'unsafe-inline'", 'https://api.fontshare.com', 'https://fonts.googleapis.com'],
       fontSrc: ["'self'", 'data:', 'https://cdn.fontshare.com', 'https://api.fontshare.com', 'https://fonts.gstatic.com'],
       imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
-      connectSrc: ["'self'", 'ws:', 'wss:'],
+      connectSrc: ["'self'", 'ws:', 'wss:', 'https://apibox.alatpay.ng', 'https://web.alatpay.ng'],
+      frameSrc: ["'self'", 'https://web.alatpay.ng', 'https://*.alatpay.ng'],
       workerSrc: ["'self'", 'blob:'],
       objectSrc: ["'none'"],
       frameAncestors: ["'none'"],
@@ -45,6 +47,7 @@ app.use(express.json({ limit: '200kb' }))
 app.use('/api', publicExtra)
 app.use('/api/auth', authRoutes)
 app.use('/api/admin', adminRoutes)
+app.use('/api/manager', managerRoutes)
 app.use('/api', traderExtra)
 app.use('/api', traderRoutes)
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }))

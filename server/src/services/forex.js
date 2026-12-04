@@ -118,8 +118,8 @@ export async function forexAvailability(sizes) {
   const [slots, waiting, paying] = await Promise.all([
     Mt5Slot.find({ status: 'free' }).select('balanceUsd currency').lean(),
     TradingAccount.find({ market: 'forex', status: { $in: ['provisioning', 'awaiting_link'] } }).select('size').lean(),
-    // a crypto payment in progress holds its demo for an hour, so two buyers can't pay for the last one
-    Purchase.find({ market: 'forex', status: 'pending', provider: 'paykassa', createdAt: { $gte: new Date(Date.now() - 3600e3) } }).select('size').lean(),
+    // a payment in progress holds its demo (crypto: an hour, naira popup: 20 minutes), so two buyers can't pay for the last one
+    Purchase.find({ market: 'forex', status: 'pending', $or: [{ provider: 'paykassa', createdAt: { $gte: new Date(Date.now() - 3600e3) } }, { provider: 'alatpay', createdAt: { $gte: new Date(Date.now() - 20 * 60e3) } }] }).select('size').lean(),
   ])
   const out = {}
   for (const size of sizes) {
