@@ -119,14 +119,14 @@ export async function forexAvailability(sizes) {
   const [slots, waiting, paying] = await Promise.all([
     Mt5Slot.find({ status: 'free' }).select('balanceUsd currency').lean(),
     TradingAccount.find({ market: 'forex', status: { $in: ['provisioning', 'awaiting_link'] } }).select('size').lean(),
-    // a payment in progress holds its demo (crypto: an hour, naira popup: 20 minutes), so two buyers can't pay for the last one
-    Purchase.find({ market: 'forex', status: 'pending', $or: [{ provider: 'paykassa', createdAt: { $gte: new Date(Date.now() - 3600e3) } }, { provider: 'alatpay', createdAt: { $gte: new Date(Date.now() - 3600e3) } }] }).select('size').lean(),
+    // a payment in progress holds its demo (crypto: an hour, naira bank transfer: 30 minutes), so two buyers can't pay for the last one
+    Purchase.find({ market: 'forex', status: 'pending', $or: [{ provider: 'paykassa', createdAt: { $gte: new Date(Date.now() - 3600e3) } }, { provider: 'alatpay', createdAt: { $gte: new Date(Date.now() - 30 * 60e3) } }] }).select('size').lean(),
   ])
   const out = {}
   for (const size of sizes) {
     if (size === TEST_SIZE) {
       // test account: a fixed stock of 10, counting every one bought plus payments in progress
-      const taken = await Purchase.countDocuments({ size: TEST_SIZE, $or: [{ status: 'paid' }, { status: 'pending', createdAt: { $gte: new Date(Date.now() - 3600e3) } }] })
+      const taken = await Purchase.countDocuments({ size: TEST_SIZE, $or: [{ status: 'paid' }, { status: 'pending', createdAt: { $gte: new Date(Date.now() - 30 * 60e3) } }] })
       out[size] = Math.max(0, TEST_STOCK - taken); continue
     }
     const free = slots.filter((s) => fits(s.balanceUsd, size, s.currency)).length

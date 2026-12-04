@@ -94,6 +94,8 @@ export async function settle(purchase, t) {
   return { ok: true }
 }
 
+export const ACCOUNT_NAME = 'Alphapay Dynamics Bizz Limited'
+export const PAY_WINDOW_MS = 30 * 60e3
 const BANKS = { '035': 'Wema Bank', '058': 'GTBank', '044': 'Access Bank', '232': 'Sterling Bank', '057': 'Zenith Bank', '011': 'First Bank', '033': 'UBA' }
 
 /** Create the order's own bank account number. The buyer transfers the exact amount to it from any Nigerian bank. */
@@ -109,11 +111,12 @@ export async function createVirtualAccount(purchase, user) {
   const transactionId = String(pick(d, 'TransactionId') || pick(d, 'Id') || '')
   if (!/^\d{10}$/.test(accountNumber) || !transactionId) throw new Error(`ALATPay did not return an account number${pick(body, 'Message') ? `: ${pick(body, 'Message')}` : ''}`)
   const bankCode = String(pick(d, 'VirtualBankCode') || '035')
-  const exp = new Date(pick(d, 'ExpiredAt') || Date.now() + 24 * 3600e3)
+  // buyers get 30 minutes on our page (ALATPay keeps the account open 24h, so a late transfer is still credited)
+  const alat = new Date(pick(d, 'ExpiredAt') || Date.now() + 24 * 3600e3)
+  const ours = new Date(Date.now() + PAY_WINDOW_MS)
   return {
-    accountNumber, bankCode, bankName: BANKS[bankCode] || 'Wema Bank',
-    accountName: String(pick(d, 'AccountName') || pick(d, 'VirtualAccountName') || pick(d, 'BusinessName') || ''),
-    transactionId, expiresAt: isNaN(exp) ? new Date(Date.now() + 24 * 3600e3) : exp,
+    accountNumber, bankCode, bankName: BANKS[bankCode] || 'Wema Bank', accountName: ACCOUNT_NAME,
+    transactionId, expiresAt: isNaN(alat) || alat > ours ? ours : alat,
   }
 }
 

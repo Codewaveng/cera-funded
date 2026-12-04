@@ -9,7 +9,7 @@ import { payoutState } from '../services/payouts.js'
 import { paystackLive, paystackInit, paystackVerify, fulfil } from '../services/provisioning.js'
 import { paykassaLive, paykassaCreate, PAYKASSA_COINS, usdFor } from '../services/paykassa.js'
 import { freeCheckout } from '../services/settings.js'
-import { alatpayLive, createVirtualAccount, checkBankOrder } from '../services/alatpay.js'
+import { alatpayLive, createVirtualAccount, checkBankOrder, ACCOUNT_NAME } from '../services/alatpay.js'
 import { affiliateStats, balanceOf, AFF_MIN_WITHDRAW } from '../services/affiliates.js'
 import { randomInt } from 'node:crypto'
 import { accountState, placeOrder, closePosition, closeAll } from '../services/crypto.js'
@@ -108,7 +108,7 @@ r.post('/checkout', h(async (req, res) => {
 }))
 
 // The bank details the buyer sees. Only the account number, bank, name, amount and expiry go to the browser.
-const bankView = (p) => p.bank?.accountNumber ? { accountNumber: p.bank.accountNumber, bankName: p.bank.bankName || 'Wema Bank', accountName: p.bank.accountName || '', amount: p.total, expiresAt: p.bank.expiresAt, reference: p.reference } : null
+const bankView = (p) => p.bank?.accountNumber ? { accountNumber: p.bank.accountNumber, bankName: p.bank.bankName || 'Wema Bank', accountName: ACCOUNT_NAME, createdAt: p.createdAt, amount: p.total, expiresAt: p.bank.expiresAt, reference: p.reference } : null
 
 // "I have sent the money": check with ALATPay now instead of waiting for the next poll.
 r.post('/checkout/:ref/alatpay', h(async (req, res) => {
@@ -146,7 +146,7 @@ r.get('/checkout/:ref', h(async (req, res) => {
   if (p.status === 'pending' && p.provider === 'alatpay' && p.bank?.transactionId) {
     try { if ((await checkBankOrder(p)).ok) p = await Purchase.findById(p._id) } catch (e) { console.warn('[alatpay] status', e.message) }
   }
-  const bank = p.provider === 'alatpay' && p.status === 'pending' ? bankView(p) : null
+  const bank = p.provider === 'alatpay' && p.status === 'pending' ? { ...bankView(p), checkedAt: new Date() } : null
   res.json({ purchase: p, pay, bank, account: p.account ? await TradingAccount.findById(p.account) : null })
 }))
 
