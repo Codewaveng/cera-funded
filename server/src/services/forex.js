@@ -14,6 +14,7 @@ import { bad } from '../lib/http.js'
 import { evaluate, notify } from './risk.js'
 import { watDayKey } from '../lib/http.js'
 import { seal, open } from '../lib/secret.js'
+import { TEST_SIZE, TEST_STOCK } from './plans.js'
 
 export const provider = () => (config.mt5Bridge.url ? 'bridge' : config.metaapi.token ? 'metaapi' : 'mock')
 export const mockMode = () => provider() === 'mock'
@@ -123,6 +124,11 @@ export async function forexAvailability(sizes) {
   ])
   const out = {}
   for (const size of sizes) {
+    if (size === TEST_SIZE) {
+      // test account: a fixed stock of 10, counting every one bought plus payments in progress
+      const taken = await Purchase.countDocuments({ size: TEST_SIZE, $or: [{ status: 'paid' }, { status: 'pending', createdAt: { $gte: new Date(Date.now() - 3600e3) } }] })
+      out[size] = Math.max(0, TEST_STOCK - taken); continue
+    }
     const free = slots.filter((s) => fits(s.balanceUsd, size, s.currency)).length
     out[size] = Math.max(0, free - waiting.filter((w) => w.size === size).length - paying.filter((x) => x.size === size).length)
   }

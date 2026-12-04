@@ -6,7 +6,7 @@ import QRCode from 'qrcode'
 import { DashTitle, Panel } from './DashLayout'
 import { Segmented } from '../../components/PlanPicker'
 import { Field } from '../../components/ui'
-import { MARKET_PLANS, MARKET_INFO, SIZES, fmtSize, fmtMoney } from '../../data/plans'
+import { MARKET_PLANS, MARKET_INFO, SIZES, TEST_SIZE, priceOf, fmtSize, fmtMoney } from '../../data/plans'
 import { Coin, Pair } from '../../components/Icons'
 import { get, post } from '../../lib/api'
 import { useAuth, useApi } from '../../lib/auth'
@@ -120,7 +120,7 @@ export default function NewChallenge() {
   const PLANS = MARKET_PLANS[market]
   const PLATFORMS = MARKET_INFO[market].platforms
   const [plan, setPlan] = useState(PLANS[params.get('plan')] ? params.get('plan') : 'two-step')
-  const [size, setSize] = useState(SIZES.includes(+params.get('size')) ? +params.get('size') : 1000000)
+  const [size, setSize] = useState(SIZES.includes(+params.get('size')) || +params.get('size') === TEST_SIZE ? +params.get('size') : 1000000)
   const platform = PLATFORMS[0] // MT5
   const [code, setCode] = useState('CERA20')
   const [applied, setApplied] = useState(true)
@@ -182,8 +182,8 @@ export default function NewChallenge() {
     } catch (e) { setPayErr(e.message) } finally { setPaying(false) }
   }
   const p = PLANS[plan]
-  const price = p.prices[size]
-  const rate = code.trim().toUpperCase() === 'CERA20' ? 0.2 : 0 // must match the server's PROMOS
+  const price = priceOf(p, size)
+  const rate = size !== TEST_SIZE && code.trim().toUpperCase() === 'CERA20' ? 0.2 : 0 // must match the server's PROMOS
   const discount = applied ? Math.round(price * rate) : 0
   const total = price - discount
 
@@ -224,10 +224,10 @@ export default function NewChallenge() {
               </Panel>
               <Panel title="3. Account size">
                 <div className="grid grid-cols-3 gap-2 md:grid-cols-6">
-                  {SIZES.map((s) => (
+                  {[TEST_SIZE, ...SIZES].map((s) => (
                     <button key={s} disabled={soldOut(s)} onClick={() => setSize(s)} className={`rounded-xl border py-3 text-center transition disabled:cursor-not-allowed disabled:opacity-45 ${s === size && !soldOut(s) ? 'border-brand-500 bg-brand-50 text-brand-700 ring-4 ring-brand-500/10' : 'border-line hover:border-ink/20'}`}>
-                      <div className="num font-semibold">{fmtSize(s)}</div>
-                      <div className="num text-[12px] text-ink-4">{soldOut(s) ? 'Sold out' : free ? 'Free' : fmtMoney(p.prices[s])}</div>
+                      <div className="num font-semibold">{s === TEST_SIZE ? 'Test ₦100' : fmtSize(s)}</div>
+                      <div className="num text-[12px] text-ink-4">{soldOut(s) ? 'Sold out' : free ? 'Free' : s === TEST_SIZE ? `${av?.forex?.[s] ?? ''} left` : fmtMoney(priceOf(p, s))}</div>
                     </button>
                   ))}
                 </div>

@@ -2,6 +2,12 @@
 // Three models, naira-denominated sizes. Prices and rules from the Cera Prop model.
 export const SIZES = [50000, 100000, 200000, 500000, 1000000, 2000000, 5000000, 10000000]
 export const MAX_ALLOCATION = 10000000 // combined starting balance of a trader's live accounts
+// Test account for checking payments end to end: a ₦100 account that costs ₦100, no promo, 10 in stock.
+// Sold only in the dashboard and not tied to the MT5 pool (it waits for a login like any account with no free demo).
+export const TEST_SIZE = 100
+export const TEST_PRICE = 100
+export const TEST_STOCK = 10
+export const priceOf = (plan, size) => (size === TEST_SIZE ? TEST_PRICE : plan.prices[size])
 
 // Cera Prop launch fees. One main rule everywhere: 20% pure trailing drawdown.
 const PRICES = {

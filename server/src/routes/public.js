@@ -2,7 +2,7 @@ import { Router } from 'express'
 import express from 'express'
 import { Certificate, Purchase } from '../models/index.js'
 import { h, notFound } from '../lib/http.js'
-import { MARKET_PLANS, MARKET_INFO, SIZES, quote } from '../services/plans.js'
+import { MARKET_PLANS, MARKET_INFO, SIZES, TEST_SIZE, quote } from '../services/plans.js'
 import { TRADABLE, market, candles, l2Book, source } from '../services/hyperliquid.js'
 import { paystackSignatureOk, paystackLive, fulfil } from '../services/provisioning.js'
 import { paykassaLive, paykassaConfirm, PAYKASSA_COINS } from '../services/paykassa.js'
@@ -20,7 +20,7 @@ r.get('/health', (req, res) => res.json({ ok: true, prices: source }))
 r.get('/plans', (req, res) => res.json({ sizes: SIZES, markets: MARKET_INFO, plans: MARKET_PLANS }))
 // Forex sizes that can be bought right now (each needs a free Exness demo), and whether checkout is free.
 r.get('/plans/availability', h(async (req, res) => res.json({
-  forex: await forexAvailability(SIZES), freeCheckout: freeCheckout(), usdNgn: config.usdNgn,
+  forex: await forexAvailability([...SIZES, TEST_SIZE]), freeCheckout: freeCheckout(), usdNgn: config.usdNgn,
   payment: alatpayLive() ? 'alatpay' : paykassaLive() ? 'paykassa' : paystackLive() ? 'paystack' : 'none',
   methods: [...(alatpayLive() ? ['naira'] : []), ...(paykassaLive() ? ['usdt'] : [])],
   coins: paykassaLive() ? Object.entries(PAYKASSA_COINS).map(([key, c]) => ({ key, label: c.label, note: c.note || '' })) : [],

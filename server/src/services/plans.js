@@ -1,8 +1,8 @@
 // Single source of truth for prices: the front end catalogue in src/data/plans.js.
 // Numeric rules used by the risk engine live here.
-import { MARKET_PLANS, MARKET_INFO, SIZES } from '../../../src/data/plans.js'
+import { MARKET_PLANS, MARKET_INFO, SIZES, TEST_SIZE, TEST_STOCK, priceOf } from '../../../src/data/plans.js'
 
-export { MARKET_PLANS, MARKET_INFO, SIZES }
+export { MARKET_PLANS, MARKET_INFO, SIZES, TEST_SIZE, TEST_STOCK }
 
 // Cera Prop model: one main rule on every account (evaluation and funded), a 20% pure trailing drawdown on
 // equity. No daily loss limit, no minimum days, no consistency rule, no time limit.
@@ -31,9 +31,9 @@ export const PROMOS = { CERA20: 0.2 }
 
 export function quote({ market, model, size, promoCode }) {
   const plan = MARKET_PLANS[market]?.[model]
-  if (!plan || !SIZES.includes(size)) return null
-  const listPrice = plan.prices[size]
-  const rate = PROMOS[(promoCode || '').trim().toUpperCase()] || 0
+  if (!plan || !(SIZES.includes(size) || (size === TEST_SIZE && market === 'forex'))) return null
+  const listPrice = priceOf(plan, size)
+  const rate = size === TEST_SIZE ? 0 : PROMOS[(promoCode || '').trim().toUpperCase()] || 0
   const discount = Math.round(listPrice * rate)
   return { listPrice, discount, total: listPrice - discount, promoCode: rate ? promoCode.trim().toUpperCase() : undefined, plan }
 }
