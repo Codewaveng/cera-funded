@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useSearchParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Check, Lock, ArrowRight, ArrowLeft, PartyPopper, Tag, Loader2, Copy, AlertCircle } from 'lucide-react'
+import { Check, Lock, ArrowRight, ArrowLeft, PartyPopper, Tag, Loader2, Copy } from 'lucide-react'
 import QRCode from 'qrcode'
 import { DashTitle, Panel } from './DashLayout'
 import { Segmented } from '../../components/PlanPicker'
@@ -80,52 +80,17 @@ function PayScreen({ info, orderRef, onCancel }) {
   )
 }
 
-// Popup after "I've sent the money" when the bank hasn't shown the transfer yet: says plainly what we checked, and lets them check again.
-function PaymentCheckModal({ check, info, busy, onRetry, onClose }) {
-  const [now, setNow] = useState(Date.now())
-  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t) }, [])
-  const wait = Math.max(0, Math.ceil((new Date(check.at).getTime() + 10000 - now) / 1000))
-  const at = new Date(check.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-  const amt = fmtMoney(info.amount)
-  const C = {
-    not_received: ['Payment not received yet', `We checked with the bank at ${at} and no transfer of ${amt} to ${info.accountNumber} (${info.bankName}) has arrived yet.`,
-      ["If you haven't sent it yet, send it now and then check again.", 'If your bank app says it went through, give it a minute or two: transfers can take up to 5 minutes to land.', `Make sure you sent exactly ${amt} to ${info.accountNumber}, account name ${info.accountName}.`]],
-    short: ['Amount is less than the order', `We received ${fmtMoney(check.received)}, but this order is ${amt}.`,
-      [`Send the remaining ${fmtMoney(Math.max(0, info.amount - check.received))} to the same account number, then check again.`, 'Or message support with your order number and we will sort it out.']],
-    rejected: ['We could not match this payment', 'A transfer arrived but it could not be matched to this order.',
-      ['Message support with your order number and your bank receipt, and we will sort it out quickly.']],
-    unreachable: ["Couldn't reach the bank just now", `We couldn't get an answer from the bank at ${at}. This is a delay on the bank's side, and your money is safe.`,
-      ['Check again in a moment. This page also keeps checking by itself.']],
-  }[check.result] || ['Payment not received yet', `We checked at ${at} and no transfer has arrived yet.`, []]
-  const red = check.result === 'not_received' || check.result === 'short'
-  return createPortal(
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} className="fixed inset-0 z-50 grid place-items-center bg-ink/50 p-4 backdrop-blur-sm">
-      <motion.div initial={{ opacity: 0, y: 16, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 10, scale: 0.97 }} transition={{ type: 'spring', stiffness: 380, damping: 30 }} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" className="card w-full max-w-md p-6">
-        <motion.div initial={{ rotate: -8 }} animate={{ rotate: [0, -8, 8, -5, 5, 0] }} transition={{ duration: 0.5 }} className={`mx-auto grid h-14 w-14 place-items-center rounded-full ${red ? 'bg-red-50 text-red-600' : 'bg-amber-50 text-amber-600'}`}><AlertCircle size={28} /></motion.div>
-        <h3 className="mt-4 text-center text-lg font-semibold">{C[0]}</h3>
-        <p className="mt-2 text-center text-[14px] text-ink-3">{C[1]}</p>
-        {C[2].length > 0 && <ul className="mt-4 space-y-2 rounded-xl bg-mist p-4 text-[13px] text-ink-2">{C[2].map((x) => <li key={x}>• {x}</li>)}</ul>}
-        <div className="mt-5 grid gap-2">
-          <button disabled={busy || wait > 0} onClick={onRetry} className="btn btn-md btn-primary w-full font-bold">{busy ? <><Loader2 size={15} className="animate-spin" />Checking with the bank…</> : wait > 0 ? `Check again in ${wait}s` : 'Check again'}</button>
-          <button onClick={onClose} className="btn btn-md btn-ghost w-full">Close, I'll wait</button>
-        </div>
-        <p className="mt-3 text-center text-[12px] text-ink-4">You don't need to stay here: your challenge is created by itself as soon as the money lands.</p>
-      </motion.div>
-    </motion.div>,
-    document.body,
-  )
-}
-
-// Naira: bank transfer to a one-off account number made for this order by ALATPay. No popup.
-// A live screen: 30-minute countdown ring, steps that move as the payment progresses, and a live "checked Xs ago" pulse.
-function BankScreen({ info, orderRef, note, checkedAt, onSent, onCancel, onRestart }) {
+// Naira: the whole bank-transfer payment happens in a popup over the checkout. ALATPay makes a one-off account number
+// for the order; the popup checks every few seconds and moves on by itself the moment the money is confirmed.
+function BankScreen({ info, orderRef, checkedAt, onSent, onCancel, onRestart }) {
   const [now, setNow] = useState(Date.now())
   const [busy, setBusy] = useState(false)
   const sentKey = `cera_sent_${orderRef}`
   const [sent, setSent] = useState(() => { try { return sessionStorage.getItem(sentKey) === '1' } catch { return false } })
   const [copiedAll, setCopiedAll] = useState(false)
-  const [check, setCheck] = useState(null) // result of the last "I've sent the money" check, shown as a popup
+  const [check, setCheck] = useState(null) // last "I've sent the money" result when not confirmed yet
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t) }, [])
+  useEffect(() => { const o = document.body.style.overflow; document.body.style.overflow = 'hidden'; return () => { document.body.style.overflow = o } }, [])
   const end = new Date(info.expiresAt).getTime()
   const start = info.createdAt ? new Date(info.createdAt).getTime() : end - 30 * 60e3
   const left = Math.max(0, end - now)
@@ -134,87 +99,102 @@ function BankScreen({ info, orderRef, note, checkedAt, onSent, onCancel, onResta
   const mm = `${Math.floor(left / 60000)}:${String(Math.floor(left / 1000) % 60).padStart(2, '0')}`
   const tone = left < 60e3 ? '#dc2626' : left < 5 * 60e3 ? '#d97706' : '#0FB863'
   const ago = checkedAt ? Math.max(0, Math.round((now - checkedAt) / 1000)) : null
+  const wait = check ? Math.max(0, Math.ceil((new Date(check.at).getTime() + 10000 - now) / 1000)) : 0
   const R = 44, C = 2 * Math.PI * R
   const markSent = async () => {
     setSent(true); try { sessionStorage.setItem(sentKey, '1') } catch {}
     setBusy(true)
-    try { const c = await onSent(); setCheck(c && c.result !== 'paid' ? c : null) } finally { setBusy(false) }
+    try { const c = await onSent(); setCheck(c && c.result !== 'paid' ? { ...c, at: new Date() } : null) } finally { setBusy(false) }
   }
   const copyAll = () => navigator.clipboard?.writeText(`Bank: ${info.bankName}\nAccount number: ${info.accountNumber}\nAccount name: ${info.accountName}\nAmount: ₦${Number(info.amount).toLocaleString('en-NG')}`).then(() => { setCopiedAll(true); setTimeout(() => setCopiedAll(false), 1600) })
   const steps = [
     ['Account ready', 'Your payment account is open', true],
     ['Send the transfer', sent ? 'You told us you sent it' : 'Transfer the exact amount', sent],
-    ['Payment received', sent ? 'Watching for your money…' : 'We confirm it automatically', false],
+    ['Payment confirmed', 'Confirms by itself once it lands', false],
     ['Challenge created', 'Your MT5 login follows', false],
   ]
   const active = sent ? 2 : 1
+  const shortBy = check?.result === 'short' ? Math.max(0, info.amount - (check.received || 0)) : 0
 
-  if (expired) return (
-    <motion.div initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }} className="card mx-auto max-w-xl p-8 text-center">
-      <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-red-50 text-2xl">⏱</div>
-      <h2 className="mt-4 text-xl font-semibold">Time's up for this payment</h2>
-      <p className="mt-2 text-[14.5px] text-ink-3">The 30 minutes to pay have run out. Please don't send money to this account number any more.</p>
-      <p className="mt-2 text-[13.5px] text-ink-3">Already sent it? Stay calm: we keep checking, and your challenge is still created as soon as the transfer lands.</p>
-      {note && <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-[13px] text-amber-800">{note}</p>}
-      <div className="mt-6 flex justify-center gap-2">
-        <button onClick={onRestart} className="btn btn-md btn-primary font-bold">Start a new order</button>
-        {sent && <button disabled={busy} onClick={markSent} className="btn btn-md btn-ghost">{busy ? 'Checking…' : 'Check my transfer'}</button>}
-      </div>
-      <div className="num mt-5 text-[12.5px] text-ink-4">Order {orderRef}</div>
-      <AnimatePresence>{check && <PaymentCheckModal check={check} info={info} busy={busy} onRetry={markSent} onClose={() => setCheck(null)} />}</AnimatePresence>
-    </motion.div>
-  )
-
-  return (
-    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="mx-auto grid max-w-4xl gap-6 lg:grid-cols-[1fr_300px]">
-      <div className="card space-y-4 p-6">
-        <div className="flex items-center justify-between gap-3">
-          <div><div className="text-[12.5px] font-bold uppercase tracking-wider text-brand-600">Pay by bank transfer</div><div className="text-[13px] text-ink-3">From any Nigerian bank app, USSD or POS</div></div>
-          <span className="flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1 text-[12px] font-semibold text-emerald-700">
-            <span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" /><span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" /></span>
-            Live{ago != null ? ` · checked ${ago}s ago` : ''}
-          </span>
-        </div>
-        <CopyRow label="Amount (send exactly)" value={String(info.amount)} display={fmtMoney(info.amount)} big />
-        <CopyRow label="Account number" value={info.accountNumber} big />
-        <div className="grid grid-cols-2 gap-3">
-          <div className="rounded-xl bg-mist px-4 py-3"><div className="text-[11.5px] font-medium text-ink-4">Bank</div><div className="font-semibold">{info.bankName}</div></div>
-          <div className="rounded-xl bg-mist px-4 py-3"><div className="text-[11.5px] font-medium text-ink-4">Account name</div><div className="font-semibold">{info.accountName}</div></div>
-        </div>
-        <button type="button" onClick={copyAll} className="btn btn-sm btn-ghost w-full">{copiedAll ? <><Check size={14} />All details copied</> : <><Copy size={14} />Copy all details</>}</button>
-        <ul className="space-y-1.5 text-[13px] text-ink-3">
-          <li>• This account number is for <b>this order only</b>. Send <b>exactly {fmtMoney(info.amount)}</b> in one transfer.</li>
-          <li>• Your bank app should show <b>{info.accountName}</b> as the name.</li>
-          <li>• You have <b>30 minutes</b>. Your challenge is created by itself once the money lands; you can leave this page.</li>
-        </ul>
-        <AnimatePresence>{note && <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="rounded-lg bg-amber-50 px-3 py-2 text-[13px] text-amber-800">{note}</motion.div>}</AnimatePresence>
-        <motion.button whileTap={{ scale: 0.98 }} disabled={busy} onClick={markSent} className="btn btn-md btn-primary w-full font-bold">
-          {busy ? <><Loader2 size={15} className="animate-spin" />Checking with the bank…</> : sent ? 'Check again' : "I've sent the money"}
-        </motion.button>
-        <div className="flex items-center justify-between border-t border-line pt-4 text-[12.5px] text-ink-4"><span>Order <span className="num">{orderRef}</span></span><button onClick={onCancel} className="hover:text-ink">Cancel</button></div>
-      </div>
-      <div className="card flex flex-col items-center p-6">
-        <div className="relative h-[120px] w-[120px]">
-          <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90">
-            <circle cx="50" cy="50" r={R} fill="none" stroke="currentColor" className="text-mist" strokeWidth="7" />
-            <circle cx="50" cy="50" r={R} fill="none" stroke={tone} strokeWidth="7" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - frac)} style={{ transition: 'stroke-dashoffset 1s linear, stroke .4s' }} />
-          </svg>
-          <div className="absolute inset-0 grid place-items-center text-center"><div><div className="num text-[24px] font-bold" style={{ color: left < 5 * 60e3 ? tone : undefined }}>{mm}</div><div className="text-[11px] text-ink-4">left to pay</div></div></div>
-        </div>
-        <ol className="mt-6 w-full space-y-3">
-          {steps.map(([t, sub, done], i) => (
-            <li key={t} className="flex items-start gap-3">
-              <span className={`relative mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full text-[11px] font-bold ${done ? 'bg-brand-500 text-white' : i === active ? 'bg-ink text-white' : 'bg-mist text-ink-4'}`}>
-                {i === active && !done && <span className="absolute inset-0 animate-ping rounded-full bg-ink/25" />}
-                {done ? <Check size={13} strokeWidth={3} /> : i + 1}
-              </span>
-              <span><span className={`block text-[13.5px] font-semibold ${i > active ? 'text-ink-4' : ''}`}>{t}</span><span className="block text-[12px] text-ink-4">{sub}</span></span>
-            </li>
-          ))}
-        </ol>
-      </div>
-      <AnimatePresence>{check && <PaymentCheckModal check={check} info={info} busy={busy} onRetry={markSent} onClose={() => setCheck(null)} />}</AnimatePresence>
-    </motion.div>
+  return createPortal(
+    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-ink/55 p-3 backdrop-blur-sm sm:p-6">
+      <motion.div initial={{ opacity: 0, y: 18, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ type: 'spring', stiffness: 360, damping: 30 }} role="dialog" aria-modal="true" aria-label="Pay by bank transfer" className="card relative my-auto w-full max-w-3xl overflow-hidden">
+        <button onClick={onCancel} aria-label="Cancel payment" className="absolute right-3 top-3 z-10 grid h-8 w-8 place-items-center rounded-full text-ink-4 hover:bg-mist hover:text-ink">✕</button>
+        {expired ? (
+          <div className="p-8 text-center">
+            <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-red-50 text-2xl">⏱</div>
+            <h2 className="mt-4 text-xl font-semibold">Time's up for this payment</h2>
+            <p className="mt-2 text-[14.5px] text-ink-3">The 30 minutes to pay have run out. Please don't send money to this account number any more.</p>
+            <p className="mt-2 text-[13.5px] text-ink-3">Already sent it? It still confirms by itself once it lands, and your challenge is created.</p>
+            <div className="mt-6 flex justify-center gap-2">
+              <button onClick={onRestart} className="btn btn-md btn-primary font-bold">Start a new order</button>
+              {sent && <button disabled={busy} onClick={markSent} className="btn btn-md btn-ghost">{busy ? 'Checking…' : 'Check my payment'}</button>}
+            </div>
+            <div className="num mt-5 text-[12.5px] text-ink-4">Order {orderRef}</div>
+          </div>
+        ) : (
+          <div className="grid md:grid-cols-[1fr_260px]">
+            <div className="space-y-4 p-5 sm:p-6">
+              <div className="pr-8">
+                <div className="text-[12.5px] font-bold uppercase tracking-wider text-brand-600">Pay by bank transfer</div>
+                <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[13px] text-ink-3">From any Nigerian bank app, USSD or POS
+                  <span className="flex items-center gap-1.5 rounded-full bg-emerald-50 px-2 py-0.5 text-[11.5px] font-semibold text-emerald-700">
+                    <span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" /><span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" /></span>
+                    Live{ago != null ? ` · ${ago}s ago` : ''}
+                  </span>
+                </div>
+              </div>
+              <CopyRow label="Amount (send exactly)" value={String(info.amount)} display={fmtMoney(info.amount)} big />
+              <CopyRow label="Account number" value={info.accountNumber} big />
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-xl bg-mist px-4 py-3"><div className="text-[11.5px] font-medium text-ink-4">Bank</div><div className="font-semibold">{info.bankName}</div></div>
+                <div className="rounded-xl bg-mist px-4 py-3"><div className="text-[11.5px] font-medium text-ink-4">Account name</div><div className="text-[14px] font-semibold leading-snug">{info.accountName}</div></div>
+              </div>
+              <button type="button" onClick={copyAll} className="btn btn-sm btn-ghost w-full">{copiedAll ? <><Check size={14} />All details copied</> : <><Copy size={14} />Copy all details</>}</button>
+              <AnimatePresence>
+                {check && (
+                  <motion.div key="chk" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-[13.5px] text-amber-900">
+                      {check.result === 'short'
+                        ? <><b>We received {fmtMoney(check.received)}.</b> Please send the remaining {fmtMoney(shortBy)} to the same account number.</>
+                        : check.result === 'rejected'
+                          ? <><b>We are yet to confirm your payment.</b> Please message support with your order number {orderRef}.</>
+                          : <><b>We are yet to confirm your payment.</b> If you have sent it, it confirms by itself in a moment. You can also check again.</>}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+              <motion.button whileTap={{ scale: 0.98 }} disabled={busy || wait > 0} onClick={markSent} className="btn btn-md btn-primary w-full font-bold">
+                {busy ? <><Loader2 size={15} className="animate-spin" />Checking…</> : wait > 0 ? `Check again in ${wait}s` : check ? 'Check again' : "I've sent the money"}
+              </motion.button>
+              <p className="text-center text-[12px] text-ink-4">No need to click: we confirm your payment by itself as soon as it lands.</p>
+            </div>
+            <div className="flex flex-col items-center border-t border-line bg-mist/40 p-5 sm:p-6 md:border-l md:border-t-0">
+              <div className="relative h-[112px] w-[112px]">
+                <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90">
+                  <circle cx="50" cy="50" r={R} fill="none" stroke="#E7ECE9" strokeWidth="7" />
+                  <circle cx="50" cy="50" r={R} fill="none" stroke={tone} strokeWidth="7" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - frac)} style={{ transition: 'stroke-dashoffset 1s linear, stroke .4s' }} />
+                </svg>
+                <div className="absolute inset-0 grid place-items-center text-center"><div><div className="num text-[22px] font-bold" style={{ color: left < 5 * 60e3 ? tone : undefined }}>{mm}</div><div className="text-[11px] text-ink-4">left to pay</div></div></div>
+              </div>
+              <ol className="mt-5 w-full space-y-3">
+                {steps.map(([t, sub, done], i) => (
+                  <li key={t} className="flex items-start gap-3">
+                    <span className={`relative mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full text-[11px] font-bold ${done ? 'bg-brand-500 text-white' : i === active ? 'bg-ink text-white' : 'bg-white text-ink-4 ring-1 ring-line'}`}>
+                      {i === active && !done && <span className="absolute inset-0 animate-ping rounded-full bg-ink/25" />}
+                      {done ? <Check size={13} strokeWidth={3} /> : i + 1}
+                    </span>
+                    <span><span className={`block text-[13.5px] font-semibold ${i > active ? 'text-ink-4' : ''}`}>{t}</span><span className="block text-[12px] text-ink-4">{sub}</span></span>
+                  </li>
+                ))}
+              </ol>
+              <div className="num mt-auto pt-5 text-[12px] text-ink-4">Order {orderRef}</div>
+            </div>
+          </div>
+        )}
+      </motion.div>
+    </motion.div>,
+    document.body,
   )
 }
 
@@ -269,7 +249,7 @@ export default function NewChallenge() {
       try {
         const r = await get(`/checkout/${waitRef}`)
         if (r.purchase?.status === 'paid') { try { sessionStorage.removeItem('cera_pending_ref') } catch {} setCreated(r.account); setWaitRef(null); setPayInfo(null); setStep(2); return }
-        if (r.purchase?.status === 'failed') { setWaitNote('This payment did not go through. Nothing was created; you can start a new order.'); return }
+        if (r.purchase?.status === 'failed') { setBank(null); setWaitNote('This payment did not go through. Nothing was created; you can start a new order.'); return }
         if (r.pay) setPayInfo(r.pay)
         else if (r.purchase?.provider === 'alatpay' && r.bank) { setBank(r.bank); setCheckedAt(Date.now()) }
         else if (r.purchase?.provider !== 'paykassa') { forget(); return }
@@ -301,7 +281,7 @@ export default function NewChallenge() {
       <DashTitle title="New challenge" sub="Configure your account, pay, and get your login in minutes." />
       <Steps step={waitRef ? 1 : step} />
       {waitRef && bank && !payInfo ? (
-        <BankScreen info={bank} orderRef={waitRef} note={waitNote} checkedAt={checkedAt} onSent={checkBank} onRestart={forget} onCancel={() => { if (confirm('Leave this payment? If you already sent the money, stay: your challenge is created as soon as it lands.')) forget() }} />
+        <BankScreen info={bank} orderRef={waitRef} checkedAt={checkedAt} onSent={checkBank} onRestart={forget} onCancel={() => { if (confirm('Cancel this payment? If you already sent the money, stay: your challenge is created as soon as it is confirmed.')) forget() }} />
       ) : waitRef && (waitNote || !payInfo ? (
         <div className="card mx-auto flex max-w-xl flex-col items-center p-10 text-center">
           {!waitNote && <Loader2 size={34} className="animate-spin text-brand-600" />}
@@ -311,7 +291,7 @@ export default function NewChallenge() {
           {waitNote && <button onClick={forget} className="btn btn-md btn-ghost mt-5">Start a new order</button>}
         </div>
       ) : <PayScreen info={payInfo} orderRef={waitRef} onCancel={() => { if (confirm('Leave this payment? If you already sent the crypto, stay: your challenge is created as soon as it confirms.')) forget() }} />)}
-      {!waitRef && <div className="grid gap-6 xl:grid-cols-[1.5fr_1fr]">
+      {(!waitRef || (bank && !payInfo)) && <div className="grid gap-6 xl:grid-cols-[1.5fr_1fr]">
         <AnimatePresence mode="wait">
           {step === 0 && (
             <motion.div key="cfg" initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 10 }} className="space-y-6">

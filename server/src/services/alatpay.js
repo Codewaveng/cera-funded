@@ -134,7 +134,7 @@ const lastCheck = new Map()
 export async function checkBankOrder(p, { force = false } = {}) {
   if (!p || p.status !== 'pending' || p.provider !== 'alatpay' || !p.bank?.transactionId || !alatpayLive()) return { ok: false }
   const key = String(p._id)
-  if (!force && Date.now() - (lastCheck.get(key) || 0) < 8000) return { ok: false, reason: 'checked recently' }
+  if (!force && Date.now() - (lastCheck.get(key) || 0) < 5000) return { ok: false, reason: 'checked recently' }
   lastCheck.set(key, Date.now())
   const t = await bankStatus(p.bank.transactionId)
   if (!OK_STATUS.has(t.status)) return { ok: false, code: 'not_received', reason: `payment is ${t.status || 'not received yet'}` }
