@@ -205,7 +205,7 @@ export default function NewChallenge() {
   const PLANS = MARKET_PLANS[market]
   const PLATFORMS = MARKET_INFO[market].platforms
   const [plan, setPlan] = useState(PLANS[params.get('plan')] ? params.get('plan') : 'two-step')
-  const [size, setSize] = useState(SIZES.includes(+params.get('size')) || +params.get('size') === TEST_SIZE ? +params.get('size') : 1000000)
+  const [size, setSize] = useState(SIZES.includes(+params.get('size')) || +params.get('size') === TEST_SIZE ? +params.get('size') : SIZES.includes(1000000) ? 1000000 : SIZES[Math.floor(SIZES.length / 2)])
   const platform = PLATFORMS[0] // MT5
   const [code, setCode] = useState('CERA20')
   const [applied, setApplied] = useState(true)

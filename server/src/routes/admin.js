@@ -1,15 +1,16 @@
 import { Router } from 'express'
 import { z } from 'zod'
-import { User, TradingAccount, Payout, Certificate, Purchase, Ticket, AccountGrant } from '../models/index.js'
+import bcrypt from 'bcryptjs'
+import { User, TradingAccount, Payout, Certificate, Purchase, Ticket, AccountGrant, KycFile, Position, Order, Fill, Snapshot, Notification, JournalNote } from '../models/index.js'
 import { grantAccount } from '../services/provisioning.js'
 import { alatpayTest } from '../services/alatpay.js'
 import { setPro, removePro, teamStats, affiliateStats } from '../services/affiliates.js'
-import { SIZES } from '../services/plans.js'
+import { SIZES, DEFAULT_DETAILS, catalogView } from '../services/plans.js'
 import { h, parse, bad, notFound, auth, adminOnly, certCode, displayName } from '../lib/http.js'
 import { linkMt5, syncAccount, addSlots, recycleSlot, poolSummary, provider, bridge } from '../services/forex.js'
 import { Mt5Slot } from '../models/index.js'
 import { notify } from '../services/risk.js'
-import { paymentSettingsView, savePaymentSettings } from '../services/settings.js'
+import { paymentSettingsView, savePaymentSettings, saveCatalog, resetCatalog, catalogMeta, loadSettings, SettingModels } from '../services/settings.js'
 import { paykassaTest } from '../services/paykassa.js'
 
 const r = Router()
@@ -225,7 +226,7 @@ r.post('/tickets/:id/status', h(async (req, res) => {
 /* ---------- MT5 pool: Exness demos we open and hand out ---------- */
 r.get('/mt5/pool', h(async (req, res) => res.json(await poolSummary())))
 r.get('/mt5/health', h(async (req, res) => res.json(provider() === 'bridge' ? await bridge('/health') : { provider: provider() })))
-const SlotIn = z.object({ login: z.coerce.string(), password: z.string().min(4), investorPassword: z.string().optional(), server: z.string().min(3), balanceUsd: z.coerce.number().optional(), note: z.string().optional() })
+const SlotIn = z.object({ login: z.coerce.string(), password: z.string().min(4), investorPassword: z.string().optional(), server: z.string().min(3), balanceUsd: z.coerce.number().optional(), currency: z.enum(['USD', 'NGN']).optional(), note: z.string().optional() })
 r.post('/mt5/slots', h(async (req, res) => {
   const d = parse(z.object({ slots: z.array(SlotIn).min(1).max(200) }), req.body)
   res.json({ results: await addSlots(d.slots), pool: await poolSummary() })
@@ -236,4 +237,63 @@ r.post('/mt5/slots/:id/retire', h(async (req, res) => {
   if (!s) throw bad('Slot not found or still assigned')
   res.json({ slot: s })
 }))
+/* ---------- KYC review ---------- */
+r.get('/kyc', h(async (req, res) => {
+  const status = ['pending', 'approved', 'rejected'].includes(req.query.status) ? req.query.status : 'pending'
+  const users = await User.find({ 'kyc.status': status }).select('firstName lastName email phone createdAt kyc').sort({ 'kyc.submittedAt': -1 }).limit(200).lean()
+  const counts = Object.fromEntries(await Promise.all(['pending', 'approved', 'rejected'].map(async (s) => [s, await User.countDocuments({ 'kyc.status': s })])))
+  res.json({ users, counts })
+}))
+// a KYC document (image or PDF), for the admin's eyes only
+r.get('/kyc/file/:id', h(async (req, res) => {
+  if (!/^[a-f0-9]{24}$/.test(req.params.id)) throw notFound()
+  const f = await KycFile.findById(req.params.id).select('+data')
+  if (!f?.data) throw notFound()
+  res.set({ 'Content-Type': f.mime || 'application/octet-stream', 'Cache-Control': 'private, no-store', 'Content-Disposition': `inline; filename="${f.kind}${f.mime === 'application/pdf' ? '.pdf' : ''}"`, 'X-Content-Type-Options': 'nosniff' })
+  res.send(f.data)
+}))
+
+/* ---------- Plans: sizes, prices and details on sale ---------- */
+r.get('/plans', h(async (req, res) => res.json({ ...catalogView(), meta: catalogMeta(), defaults: DEFAULT_DETAILS })))
+const ModelIn = z.object({
+  name: z.string().min(1).max(30), tag: z.string().max(40).optional().default(''), short: z.string().max(80).optional().default(''), blurb: z.string().max(400).optional().default(''),
+  targets: z.array(z.number().min(1).max(100)).max(2), drawdown: z.number().min(1).max(100), split: z.number().min(1).max(100), leverage: z.number().int().min(1).max(2000),
+  prices: z.record(z.string(), z.number().int().min(1).max(100_000_000)),
+})
+r.put('/plans', h(async (req, res) => {
+  const d = parse(z.object({ sizes: z.array(z.number().int().min(1000).max(1_000_000_000)).min(1).max(20), models: z.object({ 'two-step': ModelIn, 'one-step': ModelIn, instant: ModelIn }) }), req.body)
+  const need = { 'two-step': 2, 'one-step': 1, instant: 0 }
+  for (const [k, n] of Object.entries(need)) {
+    if (d.models[k].targets.length !== n) throw bad(`${d.models[k].name} needs ${n === 2 ? 'two profit targets (phase 1 and phase 2)' : n === 1 ? 'one profit target' : 'no profit target'}`)
+    for (const s of d.sizes) if (!(d.models[k].prices[s] > 0)) throw bad(`Set a price for ${d.models[k].name} at ₦${s.toLocaleString('en-NG')}`)
+  }
+  for (const k of Object.keys(d.models)) d.models[k].prices = Object.fromEntries(d.sizes.map((s) => [s, d.models[k].prices[s]]))
+  const view = await saveCatalog({ sizes: [...new Set(d.sizes)].sort((a, b) => a - b), models: d.models }, req.user.email)
+  console.log(`[plans] updated by ${req.user.email}: sizes ${view.sizes.join(', ')}`)
+  res.json({ ...view, meta: catalogMeta(), defaults: DEFAULT_DETAILS })
+}))
+r.post('/plans/reset', h(async (req, res) => {
+  const view = await resetCatalog()
+  res.json({ ...view, meta: catalogMeta(), defaults: DEFAULT_DETAILS })
+}))
+
+/* ---------- Wipe: clear the site's data and start fresh (admins are kept so nobody is locked out) ---------- */
+r.post('/wipe', h(async (req, res) => {
+  const d = parse(z.object({ confirm: z.literal('WIPE EVERYTHING'), password: z.string().min(1), pool: z.boolean().optional(), settings: z.boolean().optional() }), req.body)
+  const me = await User.findById(req.user._id).select('+passwordHash')
+  if (!me || !(await bcrypt.compare(d.password, me.passwordHash))) throw bad('Wrong password')
+  const admins = (await User.find({ role: 'admin' }).select('_id').lean()).map((u) => u._id)
+  const out = {}
+  const del = async (name, M, q = {}) => { out[name] = (await M.deleteMany(q)).deletedCount }
+  await del('users', User, { role: { $ne: 'admin' } })
+  for (const [name, M] of Object.entries({ purchases: Purchase, accounts: TradingAccount, positions: Position, orders: Order, fills: Fill, snapshots: Snapshot, payouts: Payout, certificates: Certificate, notifications: Notification, journal: JournalNote, tickets: Ticket, grants: AccountGrant, kycFiles: KycFile })) await del(name, M)
+  // admins stay, with their own trading, affiliate and KYC history cleared
+  await User.updateMany({ _id: { $in: admins } }, { $set: { kyc: { status: 'none' } }, $unset: { referredBy: 1, referredCode: 1, refClicks: 1 } })
+  if (d.pool) await del('mt5Demos', Mt5Slot)
+  else out.mt5DemosMarkedUsed = (await Mt5Slot.updateMany({ status: 'assigned' }, { $set: { status: 'used' }, $unset: { account: 1, assignedAt: 1 } })).modifiedCount
+  if (d.settings) { for (const M of SettingModels()) await M.deleteMany({}); await loadSettings() }
+  console.warn(`[wipe] site data wiped by ${req.user.email}: ${JSON.stringify(out)}${d.settings ? ' + settings' : ''}`)
+  res.json({ ok: true, deleted: out })
+}))
+
 export default r

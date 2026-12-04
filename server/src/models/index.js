@@ -41,7 +41,7 @@ const UserSchema = new Schema({
     dob: String,
     nationality: String,
     address: String,
-    files: [{ kind: String, path: String, mime: String, size: Number }],
+    files: [{ kind: String, path: String, fileId: { type: Schema.Types.ObjectId, ref: 'KycFile' }, mime: String, size: Number }],
     submittedAt: Date,
     reviewedAt: Date,
     note: String,
@@ -293,6 +293,13 @@ const AccountGrantSchema = new Schema({
   account: ref('TradingAccount'),
 }, { timestamps: true })
 
+// KYC documents live in the database (Render's disk is wiped on every deploy). Only admins can read them.
+const KycFileSchema = new Schema({
+  user: { type: Schema.Types.ObjectId, ref: 'User', index: true },
+  kind: String, mime: String, size: Number, name: String,
+  data: { type: Buffer, select: false },
+}, { timestamps: true })
+export const KycFile = model('KycFile', KycFileSchema)
 export const JournalNote = model('JournalNote', JournalNoteSchema)
 export const Ticket = model('Ticket', TicketSchema)
 export const AccountGrant = model('AccountGrant', AccountGrantSchema)

@@ -6,7 +6,7 @@ import { join, dirname, extname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { randomBytes, randomInt } from 'node:crypto'
 import { z } from 'zod'
-import { User, TradingAccount, Fill, Payout, Position, JournalNote, Ticket, Notification } from '../models/index.js'
+import { User, TradingAccount, Fill, Payout, Position, JournalNote, Ticket, Notification, KycFile } from '../models/index.js'
 import { config } from '../config.js'
 import { h, parse, bad, notFound, auth, displayName } from '../lib/http.js'
 import { deskAnalytics, globalTop } from '../services/analytics.js'
@@ -167,18 +167,25 @@ traderExtra.delete('/me/payout-methods/:id', h(async (req, res) => {
 traderExtra.get('/notifications/unread', h(async (req, res) => res.json({ unread: await Notification.countDocuments({ user: req.user._id, read: false }) })))
 
 /* ---------- KYC with document upload ---------- */
-const UP = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'uploads', 'kyc')
-mkdirSync(UP, { recursive: true })
+// files are kept in MongoDB (KycFile), not on disk, so they survive redeploys; admins review them in Admin > KYC
 const upload = multer({
-  storage: multer.diskStorage({ destination: UP, filename: (req, file, cb) => cb(null, `${req.user._id}_${file.fieldname}_${randomBytes(6).toString('hex')}${extname(file.originalname).toLowerCase().slice(0, 6)}`) }),
+  storage: multer.memoryStorage(),
   limits: { fileSize: 8 * 1024 * 1024, files: 3 },
   fileFilter: (req, file, cb) => cb(null, /^(image\/(jpeg|png|webp|heic)|application\/pdf)$/.test(file.mimetype)),
 })
 traderExtra.post('/me/kyc', upload.fields([{ name: 'front', maxCount: 1 }, { name: 'back', maxCount: 1 }, { name: 'selfie', maxCount: 1 }]), h(async (req, res) => {
   const d = parse(z.object({ docType: z.enum(['passport', 'nin', 'drivers_licence']), legalName: z.string().min(3), dob: z.string().min(8), nationality: z.string().min(2), address: z.string().min(5) }), req.body)
-  const files = Object.entries(req.files || {}).flatMap(([kind, arr]) => arr.map((f) => ({ kind, path: f.filename, mime: f.mimetype, size: f.size })))
-  if (!files.some((f) => f.kind === 'front')) throw bad('Upload the front of your ID')
-  if (!files.some((f) => f.kind === 'selfie')) throw bad('Take or upload a selfie')
+  const got = Object.entries(req.files || {}).flatMap(([kind, arr]) => arr.map((f) => ({ kind, f })))
+  if (!got.some((x) => x.kind === 'front')) throw bad('Upload the front of your ID')
+  if (!got.some((x) => x.kind === 'selfie')) throw bad('Take or upload a selfie')
+  // replace any earlier submission's files
+  const old = (req.user.kyc?.files || []).map((x) => x.fileId).filter(Boolean)
+  if (old.length) await KycFile.deleteMany({ _id: { $in: old }, user: req.user._id })
+  const files = []
+  for (const { kind, f } of got) {
+    const doc = await KycFile.create({ user: req.user._id, kind, mime: f.mimetype, size: f.size, name: String(f.originalname || '').slice(0, 80), data: f.buffer })
+    files.push({ kind, fileId: doc._id, mime: f.mimetype, size: f.size })
+  }
   req.user.kyc = { status: 'pending', ...d, files, submittedAt: new Date() }
   await req.user.save()
   await notify(req.user._id, 'kyc', 'KYC submitted', 'We are reviewing your documents. Most checks finish in under 10 minutes.')

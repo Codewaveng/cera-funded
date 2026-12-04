@@ -5,6 +5,7 @@
 import mongoose from 'mongoose'
 import { config } from '../config.js'
 import { seal, open } from '../lib/secret.js'
+import { applyServerCatalog, catalogView, defaultCatalog } from './plans.js'
 
 const Setting = mongoose.models.Setting || mongoose.model('Setting', new mongoose.Schema({
   _id: String, // 'payments'
@@ -16,6 +17,7 @@ const Setting = mongoose.models.Setting || mongoose.model('Setting', new mongoos
 }, { timestamps: true }))
 
 let doc = null
+let catalogDoc = null
 let keyCache = { sealed: null, plain: '' }
 const openCache = new Map()
 function unseal(sealed) {
@@ -37,10 +39,21 @@ export function alatpayCreds() {
 }
 export const alatpayLive = () => { const c = alatpayCreds(); return Boolean(c.businessId && c.publicKey && c.secretKey) }
 
+// The plan catalogue (Admin > Plans) is a second settings document, applied to the shared plan objects on load.
+const Catalog = mongoose.models.Catalog || mongoose.model('Catalog', new mongoose.Schema({ _id: String, catalog: mongoose.Schema.Types.Mixed, updatedBy: String }, { timestamps: true }))
 export async function loadSettings() {
   try { doc = await Setting.findById('payments').lean() } catch (e) { console.warn('[settings] could not load', e.message) }
+  try { catalogDoc = await Catalog.findById('plans').lean(); applyServerCatalog(catalogDoc?.catalog || defaultCatalog()) } catch (e) { console.warn('[settings] could not load plans', e.message) }
   return doc
 }
+export async function saveCatalog(catalog, who) {
+  await Catalog.updateOne({ _id: 'plans' }, { $set: { catalog, updatedBy: who } }, { upsert: true })
+  await loadSettings()
+  return catalogView()
+}
+export async function resetCatalog() { await Catalog.deleteOne({ _id: 'plans' }); await loadSettings(); return catalogView() }
+export const catalogMeta = () => ({ updatedAt: catalogDoc?.updatedAt || null, updatedBy: catalogDoc?.updatedBy || null, custom: Boolean(catalogDoc) })
+export const SettingModels = () => [Setting, Catalog]
 export function startSettingsRefresh() { loadSettings(); setInterval(loadSettings, 20_000).unref?.() }
 
 function sciKey() {

@@ -90,7 +90,7 @@ export async function addSlots(rows) {
       out.push({ login, server, ok: false, error: e.code === 11000 ? 'Already in the pool' : e.message })
     }
   }
-  await assignPending()
+  if (config.forexWorker) await assignPending() // otherwise the PC worker hands them out on its next sync (every minute)
   return out
 }
 
@@ -109,7 +109,7 @@ export async function recycleSlot(id) {
   s.account = undefined
   s.assignedAt = undefined
   await s.save()
-  await assignPending()
+  if (config.forexWorker) await assignPending()
   return s
 }
 

@@ -74,7 +74,7 @@ function PoolSizes({ pool }) {
   ))
   return (
     <Panel title="Exness demo pool" pad={false} action={<button onClick={pool.reload} className="btn btn-sm btn-ghost"><RefreshCw size={14} />Refresh</button>}>
-      <Table head={['Challenge', 'Demo balance', 'Available', 'In use', 'Used up', 'Retired']} rows={rows} empty="No demos in the pool yet. Add them with npm run pool -- add demos.csv on the Windows PC." />
+      <Table head={['Challenge', 'Demo balance', 'Available', 'In use', 'Used up', 'Retired']} rows={rows} empty="No demos in the pool yet. Add them in Admin > MT5 pool." />
       {!!pool.data?.waiting.length && <div className="border-t border-line px-5 py-3 text-[13px] text-amber-800">Waiting for a demo: {pool.data.waiting.map((w) => `${w.code} (${fmtSize(w.size)}, needs $${w.needsUsd})`).join(', ')}</div>}
     </Panel>
   )
@@ -93,6 +93,7 @@ function Pool() {
   ))
   return (
     <div className="space-y-6">
+      <AddDemos onDone={pool.reload} />
       <PoolSizes pool={pool} />
       {msg && <div className="rounded-lg bg-mist px-3 py-2 text-[13px]">{msg}</div>}
       <Panel title="Every demo" pad={false}><Table head={['Login', 'Server', 'Balance', 'Status', 'Assigned', '']} rows={rows} empty="No demos yet." /></Panel>
@@ -141,18 +142,14 @@ function Payouts() {
 
 function Users() {
   const u = useLoad('/admin/users')
-  const kyc = async (id, status) => {
-    const note = status === 'rejected' ? prompt('What should they fix?', 'Document is unclear, please upload again.') : undefined
-    if (note === null) return
-    try { await post(`/admin/users/${id}/kyc`, { status, note }); u.reload() } catch (e) { alert(e.message) }
-  }
-  const list = u.data?.users || []
-  const rows = [...list].sort((a, b) => (b.kyc?.status === 'pending') - (a.kyc?.status === 'pending')).map((x) => (
+  const [q, setQ] = useState('')
+  const list = (u.data?.users || []).filter((x) => !q || `${x.firstName} ${x.lastName} ${x.email}`.toLowerCase().includes(q.toLowerCase()))
+  const rows = list.map((x) => (
     <Row key={x._id}><Td className="font-bold">{who(x)}<div className="text-[12px] font-normal text-ink-4">{x.email}</div></Td><Td>{x.role === 'admin' ? <Pill tone="blue">admin</Pill> : x.role === 'affiliate_manager' ? <Pill tone="blue">aff. manager</Pill> : x.affiliate?.pro ? <Pill tone="green">partner</Pill> : 'trader'}</Td><Td className="text-ink-3">{when(x.createdAt)}</Td>
       <Td><Pill tone={TONE[x.kyc?.status] || 'gray'}>{x.kyc?.status || 'none'}</Pill>{x.kyc?.legalName && <div className="mt-1 text-[12px] text-ink-4">{x.kyc.legalName} · {x.kyc.docType}</div>}</Td>
-      <Td>{x.kyc?.status === 'pending' && <div className="flex gap-1"><button onClick={() => kyc(x._id, 'approved')} className="btn btn-sm btn-primary">Approve</button><button onClick={() => kyc(x._id, 'rejected')} className="btn btn-sm btn-ghost text-red-600">Reject</button></div>}</Td></Row>
+      <Td className="num text-ink-3">{x.phone || '—'}</Td></Row>
   ))
-  return <Panel title={`Users (${list.length})`} pad={false}><Table head={['Name', 'Role', 'Joined', 'KYC', '']} rows={rows} empty={u.loading ? 'Loading…' : 'No users.'} /></Panel>
+  return <Panel title={`Users (${list.length})`} pad={false} action={<input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name or email" className="input h-8 w-56 text-[13px]" />}><Table head={['Name', 'Role', 'Joined', 'KYC', 'Phone']} rows={rows} empty={u.loading ? 'Loading…' : 'No users.'} /><div className="border-t border-line px-5 py-2.5 text-[12.5px] text-ink-4">Review and approve identity documents in the KYC tab.</div></Panel>
 }
 
 // The IP address PayKassa sees when this server calls it, for PayKassa's "List of allowed IP addresses".
@@ -409,14 +406,266 @@ function AlatPay({ d, onSaved, setMsg }) {
           {a.hasSecret && <button type="button" disabled={busy} onClick={async () => { setBusy(true); try { const t = await post('/admin/settings/payments/alatpay-test'); setMsg({ ok: t.ok, t: t.message }) } catch (e) { setMsg({ ok: false, t: e.message }) } finally { setBusy(false) } }} className="btn btn-md btn-ghost">Test connection</button>}
           {(a.hasSecret || a.businessId) && <button type="button" disabled={busy} onClick={() => confirm('Remove all ALATPay keys? Naira payments stop until you add them again.') && save({ clear: true }, 'ALATPay disconnected')} className="btn btn-md btn-ghost text-red-600">Disconnect</button>}
         </div>
-        <div className="flex items-center gap-2 rounded-xl bg-mist px-3 py-2"><div className="min-w-0 flex-1"><div className="text-[11.5px] text-ink-4">Paste into ALATPay > Business > Webhook URL</div><div className="truncate font-mono text-[12.5px]">{a.webhookUrl}</div></div><button type="button" onClick={() => navigator.clipboard?.writeText(a.webhookUrl).then(() => setMsg({ ok: true, t: 'Webhook URL copied' }))} className="btn btn-sm btn-ghost">Copy</button></div>
+        <div className="flex items-center gap-2 rounded-xl bg-mist px-3 py-2"><div className="min-w-0 flex-1"><div className="text-[11.5px] text-ink-4">Paste into ALATPay → Business → Webhook URL</div><div className="truncate font-mono text-[12.5px]">{a.webhookUrl}</div></div><button type="button" onClick={() => navigator.clipboard?.writeText(a.webhookUrl).then(() => setMsg({ ok: true, t: 'Webhook URL copied' }))} className="btn btn-sm btn-ghost">Copy</button></div>
         <p className="text-[12.5px] text-ink-4">Secret keys are stored encrypted and never shown again. Every payment is checked with ALATPay using the secret key before an account is created, so a faked payment can't create one. When ALATPay is set up, buyers pay in naira by default; if PayKassa is also on they can pick USDT.</p>
       </form>
     </Panel>
   )
 }
 
-const TABS = { overview: ['Overview', Overview], payouts: ['Withdrawals', Payouts], grants: ['Add account', Grants], support: ['Support', Support], affiliates: ['Affiliates', Affiliates], payments: ['Payments', Payments], accounts: ['Accounts', Accounts], pool: ['MT5 pool', Pool], users: ['Users & KYC', Users] }
+/* ---------- MT5 pool: add Exness demos straight from the admin page (same lines as the notepad file) ---------- */
+const POOL_COLS = { login: 'login', password: 'password', server: 'server', investorpassword: 'investorPassword', investor: 'investorPassword', balanceusd: 'balanceUsd', balance: 'balanceUsd' }
+function parseDemos(text, def) {
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#'))
+  const split = (l) => l.split(/\s*[,\t;]\s*|\s+/).filter(Boolean)
+  let head = ['login', 'password', 'server', 'investorPassword', 'balanceUsd']
+  if (lines[0] && /login/i.test(lines[0])) {
+    const named = split(lines.shift()).map((h) => POOL_COLS[h.toLowerCase()] || h)
+    head = [...named, ...head.filter((h) => !named.includes(h))] // columns the header leaves out keep the usual order
+  }
+  return lines.map((l, i) => {
+    const parts = split(l)
+    const row = Object.fromEntries(parts.map((v, j) => [head[j], v]).filter(([k, v]) => k && v))
+    // "login,password,server,100000": a 4th value that is only a number is the balance, not an investor password
+    if (parts.length === 4 && head[3] === 'investorPassword' && /^\d+(\.\d+)?$/.test(row.investorPassword || '')) { row.balanceUsd = row.investorPassword; delete row.investorPassword }
+    if (!row.balanceUsd && def.balance) row.balanceUsd = def.balance
+    row.currency = def.currency
+    const problem = !/^\d{5,12}$/.test(row.login || '') ? 'login must be 5 to 12 digits' : !row.password ? 'password missing' : !row.server ? 'server missing' : ''
+    return { line: i + 1, row, problem }
+  })
+}
+function AddDemos({ onDone }) {
+  const [text, setText] = useState('')
+  const [def, setDef] = useState({ currency: 'NGN', balance: '' })
+  const [busy, setBusy] = useState(false)
+  const [results, setResults] = useState(null)
+  const [err, setErr] = useState('')
+  const parsed = parseDemos(text, def)
+  const good = parsed.filter((p) => !p.problem)
+  const add = async () => {
+    setBusy(true); setErr(''); setResults(null)
+    try {
+      const all = []
+      for (let i = 0; i < good.length; i += 50) {
+        const r = await post('/admin/mt5/slots', { slots: good.slice(i, i + 50).map((p) => ({ ...p.row, balanceUsd: p.row.balanceUsd ? Number(p.row.balanceUsd) : undefined })) })
+        all.push(...r.results)
+      }
+      setResults(all); setText(''); onDone()
+    } catch (e) { setErr(e.message) } finally { setBusy(false) }
+  }
+  return (
+    <Panel title="Add Exness demos">
+      <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
+        <div>
+          <textarea value={text} onChange={(e) => setText(e.target.value)} rows={8} spellCheck={false} placeholder={'Paste the same lines as your notepad file, one demo per line:\n\nlogin,password,server\n12345678,MyPass#1,Exness-MT5Trial8\n87654321,OtherPass2,Exness-MT5Trial9,100000'} className="input h-auto py-3 font-mono text-[13px]" />
+          <p className="mt-2 text-[12.5px] text-ink-4">Columns: login, password, server, then optionally the investor password and the balance. Commas, tabs or spaces all work. A header line is optional.</p>
+        </div>
+        <div className="space-y-3">
+          <label className="block text-[13px] font-medium">Demo currency<select value={def.currency} onChange={(e) => setDef({ ...def, currency: e.target.value })} className="input mt-1"><option value="NGN">Naira (₦), matches challenge size 1:1</option><option value="USD">US dollars ($)</option></select></label>
+          <label className="block text-[13px] font-medium">Balance for lines without one<input value={def.balance} onChange={(e) => setDef({ ...def, balance: e.target.value.replace(/[^\d.]/g, '') })} placeholder={def.currency === 'NGN' ? 'e.g. 100000' : 'e.g. 65'} className="input mt-1" /></label>
+          <div className="rounded-xl bg-mist px-3 py-2 text-[13px]">{text.trim() ? <>{good.length} ready to add{parsed.length - good.length ? <span className="text-red-600"> · {parsed.length - good.length} with problems</span> : ''}</> : 'Nothing pasted yet.'}</div>
+          {parsed.filter((p) => p.problem).slice(0, 5).map((p) => <div key={p.line} className="text-[12.5px] text-red-600">Line {p.line}: {p.problem}</div>)}
+          <button disabled={busy || !good.length} onClick={add} className="btn btn-md btn-primary w-full font-bold">{busy ? 'Adding…' : `Add ${good.length || ''} demo${good.length === 1 ? '' : 's'} to the pool`}</button>
+          {err && <div className="rounded-lg bg-red-50 px-3 py-2 text-[13px] text-red-700">{err}</div>}
+        </div>
+      </div>
+      {results && (
+        <div className="mt-4 rounded-xl border border-line">
+          <div className="border-b border-line px-4 py-2 text-[13px] font-semibold">{results.filter((r) => r.ok).length} added · {results.filter((r) => !r.ok).length} skipped</div>
+          <div className="max-h-56 overflow-y-auto">{results.map((r, i) => <div key={i} className="flex items-center justify-between gap-3 border-b border-line/60 px-4 py-1.5 text-[13px] last:border-0"><span className="num">{r.login} <span className="text-ink-4">{r.server}</span></span>{r.ok ? <Pill tone="green">added · {r.currency === 'NGN' ? naira(r.balanceUsd) : `$${r.balanceUsd}`}</Pill> : <span className="text-right text-[12.5px] text-red-600">{r.error}</span>}</div>)}</div>
+        </div>
+      )}
+      <p className="mt-3 text-[12.5px] text-ink-4">Passwords are encrypted as soon as they reach the server and are never shown again. The Windows PC worker hands new demos to waiting buyers within a minute, checking each one (demo, clean balance) before giving it out.</p>
+    </Panel>
+  )
+}
+
+/* ---------- Plans: sizes, prices and details on sale ---------- */
+const MODEL_KEYS = ['two-step', 'one-step', 'instant']
+function Plans() {
+  const s = useLoad('/admin/plans')
+  const [c, setC] = useState(null)
+  const [newSize, setNewSize] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState(null)
+  useEffect(() => { if (s.data) setC({ sizes: s.data.sizes, models: s.data.models }) }, [s.data])
+  if (!c) return <div className="card p-10 text-center text-ink-4">{s.err || 'Loading…'}</div>
+  const setModel = (k, patch) => setC({ ...c, models: { ...c.models, [k]: { ...c.models[k], ...patch } } })
+  const setPrice = (k, size, v) => setModel(k, { prices: { ...c.models[k].prices, [size]: v === '' ? '' : Number(v.replace(/\D/g, '')) } })
+  const addSize = () => {
+    const n = Number(String(newSize).replace(/\D/g, ''))
+    if (!(n >= 1000)) return setMsg({ ok: false, t: 'Enter a size of at least ₦1,000' })
+    if (c.sizes.includes(n)) return setMsg({ ok: false, t: 'That size is already on sale' })
+    setC({ ...c, sizes: [...c.sizes, n].sort((a, b) => a - b) }); setNewSize(''); setMsg(null)
+  }
+  const save = async () => {
+    setBusy(true); setMsg(null)
+    try {
+      const body = { sizes: c.sizes, models: Object.fromEntries(MODEL_KEYS.map((k) => { const m = c.models[k]; return [k, { name: m.name, tag: m.tag || '', short: m.short || '', blurb: m.blurb || '', targets: m.targets.map(Number), drawdown: Number(m.drawdown), split: Number(m.split), leverage: Number(m.leverage), prices: Object.fromEntries(c.sizes.map((sz) => [sz, Number(m.prices[sz]) || 0])) }] })) }
+      const r = await put('/admin/plans', body); setC({ sizes: r.sizes, models: r.models }); setMsg({ ok: true, t: 'Saved. The site shows the new plans on the next page load.' })
+    } catch (e) { setMsg({ ok: false, t: e.message }) } finally { setBusy(false) }
+  }
+  const reset = async () => {
+    if (!confirm('Go back to the default sizes, prices and plan details?')) return
+    setBusy(true)
+    try { const r = await post('/admin/plans/reset'); setC({ sizes: r.sizes, models: r.models }); setMsg({ ok: true, t: 'Back to the default plans.' }) } catch (e) { setMsg({ ok: false, t: e.message }) } finally { setBusy(false) }
+  }
+  const num = 'input num h-9 px-2 text-[13.5px]'
+  return (
+    <div className="space-y-6">
+      <Panel title="Account sizes and prices" pad={false} action={<span className="text-[12px] text-ink-4">{s.data?.meta?.custom ? `Last saved ${when(s.data.meta.updatedAt)} by ${s.data.meta.updatedBy}` : 'Using the default plans'}</span>}>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-[13.5px]">
+            <thead><tr className="border-b border-line text-[11.5px] uppercase tracking-wider text-ink-4"><th className="px-4 py-2">Account size</th>{MODEL_KEYS.map((k) => <th key={k} className="px-3 py-2">{c.models[k].name} price (₦)</th>)}<th /></tr></thead>
+            <tbody>
+              {c.sizes.map((sz) => (
+                <tr key={sz} className="border-b border-line/70 last:border-0">
+                  <td className="px-4 py-2 font-bold">{fmtSize(sz)}<div className="num text-[11.5px] font-normal text-ink-4">{naira(sz)}</div></td>
+                  {MODEL_KEYS.map((k) => <td key={k} className="px-3 py-2"><input value={c.models[k].prices[sz] ?? ''} onChange={(e) => setPrice(k, sz, e.target.value)} inputMode="numeric" className={`${num} w-32 ${!(Number(c.models[k].prices[sz]) > 0) ? 'ring-2 ring-red-300' : ''}`} /></td>)}
+                  <td className="px-3 py-2"><button onClick={() => c.sizes.length > 1 && setC({ ...c, sizes: c.sizes.filter((x) => x !== sz) })} className="btn btn-sm btn-ghost text-red-600">Remove</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-3">
+          <input value={newSize} onChange={(e) => setNewSize(e.target.value.replace(/\D/g, ''))} onKeyDown={(e) => e.key === 'Enter' && addSize()} placeholder="New size in ₦, e.g. 300000" inputMode="numeric" className="input num h-9 w-56" />
+          <button onClick={addSize} className="btn btn-sm btn-ghost">Add size</button>
+          <span className="text-[12px] text-ink-4">A new size needs Exness demos with that balance in the MT5 pool before it can be sold.</span>
+        </div>
+      </Panel>
+      <div className="grid gap-4 lg:grid-cols-3">
+        {MODEL_KEYS.map((k) => {
+          const m = c.models[k]
+          const nT = { 'two-step': 2, 'one-step': 1, instant: 0 }[k]
+          return (
+            <Panel key={k} title={m.name || k}>
+              <div className="space-y-3 text-[13px]">
+                <label className="block font-medium">Name<input value={m.name} maxLength={30} onChange={(e) => setModel(k, { name: e.target.value })} className="input mt-1 h-9" /></label>
+                <label className="block font-medium">Badge<input value={m.tag || ''} maxLength={40} onChange={(e) => setModel(k, { tag: e.target.value })} className="input mt-1 h-9" /></label>
+                <label className="block font-medium">One-line summary<input value={m.short || ''} maxLength={80} onChange={(e) => setModel(k, { short: e.target.value })} className="input mt-1 h-9" /></label>
+                <label className="block font-medium">Description <span className="font-normal text-ink-4">(blank = written from the rules)</span><textarea value={m.blurb || ''} maxLength={400} rows={3} onChange={(e) => setModel(k, { blurb: e.target.value })} className="input mt-1 h-auto py-2" /></label>
+                {nT > 0 && (
+                  <div className={`grid gap-2 ${nT === 2 ? 'grid-cols-2' : ''}`}>
+                    {Array.from({ length: nT }, (_, i) => <label key={i} className="block font-medium">{nT === 2 ? `Phase ${i + 1} target %` : 'Profit target %'}<input value={m.targets[i] ?? ''} onChange={(e) => { const t = [...m.targets]; t[i] = e.target.value.replace(/[^\d.]/g, ''); setModel(k, { targets: t.slice(0, nT) }) }} className={`${num} mt-1 w-full`} /></label>)}
+                  </div>
+                )}
+                <div className="grid grid-cols-3 gap-2">
+                  <label className="block font-medium">Drawdown %<input value={m.drawdown} onChange={(e) => setModel(k, { drawdown: e.target.value.replace(/[^\d.]/g, '') })} className={`${num} mt-1 w-full`} /></label>
+                  <label className="block font-medium">Split %<input value={m.split} onChange={(e) => setModel(k, { split: e.target.value.replace(/[^\d.]/g, '') })} className={`${num} mt-1 w-full`} /></label>
+                  <label className="block font-medium">Leverage 1:<input value={m.leverage} onChange={(e) => setModel(k, { leverage: e.target.value.replace(/\D/g, '') })} className={`${num} mt-1 w-full`} /></label>
+                </div>
+              </div>
+            </Panel>
+          )
+        })}
+      </div>
+      {msg && <div className={`rounded-lg px-3 py-2 text-[13px] ${msg.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-700'}`}>{msg.t}</div>}
+      <div className="flex flex-wrap items-center gap-2">
+        <button disabled={busy} onClick={save} className="btn btn-md btn-primary font-bold">{busy ? 'Saving…' : 'Save plans'}</button>
+        <button disabled={busy} onClick={reset} className="btn btn-md btn-ghost">Reset to defaults</button>
+        <span className="text-[12.5px] text-ink-4">Changes apply to new purchases. Accounts already bought keep the rules they started with.</span>
+      </div>
+    </div>
+  )
+}
+
+/* ---------- KYC review: documents, approve or reject ---------- */
+const DOC = { passport: 'Passport', nin: 'National ID / NIN', drivers_licence: 'Driver’s licence' }
+function KycDoc({ f }) {
+  if (!f.fileId) return <div className="grid aspect-[1.4] place-items-center rounded-xl bg-mist p-3 text-center text-[12px] text-ink-4">{f.kind}: uploaded before this update, file not kept</div>
+  const url = `/api/admin/kyc/file/${f.fileId}`
+  return (
+    <a href={url} target="_blank" rel="noreferrer" className="group block overflow-hidden rounded-xl border border-line bg-mist">
+      {f.mime === 'application/pdf'
+        ? <div className="grid aspect-[1.4] place-items-center text-[13px] font-semibold text-brand-700">Open PDF</div>
+        : <img src={url} alt={f.kind} loading="lazy" className="aspect-[1.4] w-full object-cover transition group-hover:scale-[1.03]" />}
+      <div className="border-t border-line bg-white px-2 py-1 text-[11.5px] font-semibold capitalize">{f.kind}</div>
+    </a>
+  )
+}
+function KycCard({ u, onDone }) {
+  const [reason, setReason] = useState('')
+  const [rejecting, setRejecting] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const k = u.kyc || {}
+  const act = async (status) => {
+    if (status === 'rejected' && !reason.trim()) return setRejecting(true)
+    setBusy(true)
+    try { await post(`/admin/users/${u._id}/kyc`, { status, note: status === 'rejected' ? reason.trim() : undefined }); onDone() } catch (e) { alert(e.message) } finally { setBusy(false) }
+  }
+  return (
+    <div className="card p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div><div className="font-bold">{k.legalName || who(u)}</div><div className="text-[12.5px] text-ink-4">{u.email} · signed up as {who(u)}</div></div>
+        <Pill tone={TONE[k.status] || 'gray'}>{k.status}</Pill>
+      </div>
+      <div className="mt-3 grid grid-cols-2 gap-2 text-[13px] sm:grid-cols-4">
+        {[['Document', DOC[k.docType] || k.docType], ['Date of birth', k.dob], ['Nationality', k.nationality], ['Submitted', when(k.submittedAt)]].map(([a, b]) => <div key={a} className="rounded-lg bg-mist px-3 py-2"><div className="text-[11px] text-ink-4">{a}</div><div className="font-semibold">{b || '—'}</div></div>)}
+      </div>
+      {k.address && <div className="mt-2 rounded-lg bg-mist px-3 py-2 text-[13px]"><span className="text-[11px] text-ink-4">Address </span>{k.address}</div>}
+      <div className="mt-3 grid grid-cols-3 gap-2">{(k.files || []).map((f, i) => <KycDoc key={i} f={f} />)}{!(k.files || []).length && <div className="col-span-3 text-[13px] text-ink-4">No documents uploaded.</div>}</div>
+      {k.status === 'rejected' && k.note && <div className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-[13px] text-red-700">Rejected: {k.note}</div>}
+      {rejecting && <textarea autoFocus value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={300} placeholder="Tell them what to fix, e.g. the photo is blurry, please upload again." className="input mt-3 h-auto py-2 text-[13px]" />}
+      <div className="mt-3 flex flex-wrap gap-2">
+        {k.status !== 'approved' && <button disabled={busy} onClick={() => act('approved')} className="btn btn-sm btn-primary font-bold">Approve</button>}
+        {k.status !== 'rejected' && <button disabled={busy} onClick={() => act('rejected')} className="btn btn-sm btn-ghost text-red-600">{rejecting ? 'Send rejection' : k.status === 'approved' ? 'Revoke' : 'Reject'}</button>}
+        {rejecting && <button onClick={() => { setRejecting(false); setReason('') }} className="btn btn-sm btn-ghost">Cancel</button>}
+      </div>
+    </div>
+  )
+}
+function Kyc() {
+  const [status, setStatus] = useState('pending')
+  const k = useLoad(`/admin/kyc?status=${status}`, [status])
+  const n = k.data?.counts || {}
+  return (
+    <div className="space-y-4">
+      <Segmented id="kyc-filter" size="sm" options={[['pending', `To review (${n.pending ?? '…'})`], ['approved', `Approved (${n.approved ?? '…'})`], ['rejected', `Rejected (${n.rejected ?? '…'})`]]} value={status} onChange={setStatus} />
+      {k.err && <div className="rounded-lg bg-red-50 px-3 py-2 text-[13px] text-red-700">{k.err}</div>}
+      <div className="grid gap-4 xl:grid-cols-2">{(k.data?.users || []).map((u) => <KycCard key={u._id} u={u} onDone={k.reload} />)}</div>
+      {k.data && !k.data.users.length && <div className="card p-10 text-center text-[14px] text-ink-4">{status === 'pending' ? 'No KYC waiting for review.' : `No ${status} KYC.`}</div>}
+    </div>
+  )
+}
+
+/* ---------- Wipe all data ---------- */
+function Wipe() {
+  const [f, setF] = useState({ confirm: '', password: '', pool: false, settings: false })
+  const [busy, setBusy] = useState(false)
+  const [out, setOut] = useState(null)
+  const [err, setErr] = useState('')
+  const go = async () => {
+    if (!confirm('Last check: delete all traders, accounts, orders, payouts, tickets and KYC? This cannot be undone.')) return
+    setBusy(true); setErr('')
+    try { const r = await post('/admin/wipe', f); setOut(r.deleted); setF({ confirm: '', password: '', pool: false, settings: false }) } catch (e) { setErr(e.message) } finally { setBusy(false) }
+  }
+  return (
+    <Panel title="Wipe all data">
+      <div className="max-w-2xl space-y-4">
+        <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-[13.5px] text-red-800">
+          <div className="font-bold">This permanently deletes, and cannot be undone:</div>
+          <ul className="mt-2 list-disc space-y-0.5 pl-5">
+            <li>every trader account (sign-ups), with their KYC documents</li>
+            <li>all challenges and trading accounts, trades and history</li>
+            <li>all orders and payments, withdrawals and certificates</li>
+            <li>support tickets, notifications, affiliate data and account requests</li>
+          </ul>
+          <div className="mt-2">Admin logins are kept so you can still sign in.</div>
+        </div>
+        <label className="flex items-start gap-2 text-[13.5px]"><input type="checkbox" checked={f.pool} onChange={(e) => setF({ ...f, pool: e.target.checked })} className="mt-1" /><span><b>Also delete the MT5 pool</b> (every Exness demo login). If unticked, demos in use are marked "used" so you can reset and reuse them.</span></label>
+        <label className="flex items-start gap-2 text-[13.5px]"><input type="checkbox" checked={f.settings} onChange={(e) => setF({ ...f, settings: e.target.checked })} className="mt-1" /><span><b>Also reset settings</b>: payment keys (ALATPay, PayKassa) and plans go back to defaults.</span></label>
+        <label className="block text-[13px] font-medium">Type <span className="font-mono font-bold">WIPE EVERYTHING</span> to confirm<input value={f.confirm} onChange={(e) => setF({ ...f, confirm: e.target.value })} className="input mt-1" autoComplete="off" /></label>
+        <label className="block text-[13px] font-medium">Your admin password<input type="password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} className="input mt-1" autoComplete="current-password" /></label>
+        {err && <div className="rounded-lg bg-red-50 px-3 py-2 text-[13px] text-red-700">{err}</div>}
+        <button disabled={busy || f.confirm !== 'WIPE EVERYTHING' || !f.password} onClick={go} className="btn btn-md w-full bg-red-600 font-bold text-white hover:bg-red-700 disabled:opacity-40">{busy ? 'Wiping…' : 'Wipe all data'}</button>
+        {out && <div className="rounded-xl bg-emerald-50 p-4 text-[13px] text-emerald-900"><div className="font-bold">Done. The site is clean.</div><div className="mt-1">{Object.entries(out).map(([k, v]) => `${k}: ${v}`).join(' · ')}</div></div>}
+      </div>
+    </Panel>
+  )
+}
+
+const TABS = { overview: ['Overview', Overview], payouts: ['Withdrawals', Payouts], grants: ['Add account', Grants], support: ['Support', Support], affiliates: ['Affiliates', Affiliates], payments: ['Payments', Payments], accounts: ['Accounts', Accounts], pool: ['MT5 pool', Pool], plans: ['Plans', Plans], kyc: ['KYC', Kyc], users: ['Users', Users], wipe: ['Wipe data', Wipe] }
 
 export default function Admin() {
   const { user } = useAuth()
@@ -425,7 +674,7 @@ export default function Admin() {
   const View = TABS[tab][1]
   return (
     <>
-      <DashTitle title="Admin" sub="Run Cera Funded: withdrawals, accounts, support, affiliates, payments and demos." />
+      <DashTitle title="Admin" sub="Run Cera Funded: withdrawals, accounts, support, affiliates, payments, plans, KYC and demos." />
       <div className="-mx-1 mb-6 overflow-x-auto px-1 pb-1"><Segmented id="admin-tab" size="sm" options={Object.entries(TABS).map(([k, [l]]) => [k, l])} value={tab} onChange={setTab} /></div>
       <View key={tab} />
     </>

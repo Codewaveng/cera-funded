@@ -2,7 +2,7 @@ import { Router } from 'express'
 import express from 'express'
 import { Certificate, Purchase } from '../models/index.js'
 import { h, notFound } from '../lib/http.js'
-import { MARKET_PLANS, MARKET_INFO, SIZES, TEST_SIZE, quote } from '../services/plans.js'
+import { MARKET_PLANS, MARKET_INFO, SIZES, TEST_SIZE, quote, catalogView } from '../services/plans.js'
 import { TRADABLE, market, candles, l2Book, source } from '../services/hyperliquid.js'
 import { paystackSignatureOk, paystackLive, fulfil } from '../services/provisioning.js'
 import { paykassaLive, paykassaConfirm, PAYKASSA_COINS } from '../services/paykassa.js'
@@ -18,6 +18,8 @@ const r = Router()
 r.get('/health', (req, res) => res.json({ ok: true, prices: source }))
 
 r.get('/plans', (req, res) => res.json({ sizes: SIZES, markets: MARKET_INFO, plans: MARKET_PLANS }))
+// the admin's catalogue, read by the site before it first draws (src/main.jsx)
+r.get('/plans/catalog', (req, res) => { res.set('Cache-Control', 'no-cache'); res.json(catalogView()) })
 // Forex sizes that can be bought right now (each needs a free Exness demo), and whether checkout is free.
 r.get('/plans/availability', h(async (req, res) => res.json({
   forex: await forexAvailability([...SIZES, TEST_SIZE]), freeCheckout: freeCheckout(), usdNgn: config.usdNgn,

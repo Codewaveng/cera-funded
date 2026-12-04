@@ -10,40 +10,43 @@ export const TEST_STOCK = 10
 export const priceOf = (plan, size) => (size === TEST_SIZE ? TEST_PRICE : plan.prices[size])
 
 // Cera Prop launch fees. One main rule everywhere: 20% pure trailing drawdown.
+// These are the defaults; an admin can change sizes, prices and plan details in Admin > Plans (applyCatalog below).
 const PRICES = {
   'two-step': { 50000: 4500, 100000: 7500, 200000: 12000, 500000: 25000, 1000000: 45000, 2000000: 80000, 5000000: 175000, 10000000: 320000 },
   'one-step': { 50000: 6000, 100000: 9500, 200000: 15000, 500000: 32000, 1000000: 58000, 2000000: 105000, 5000000: 230000, 10000000: 420000 },
   instant: { 50000: 12000, 100000: 18000, 200000: 28000, 500000: 55000, 1000000: 95000, 2000000: 170000, 5000000: 380000, 10000000: 700000 },
 }
-const COMMON = { daily: 'None', max: '20% trailing', days: 'None', split: '80% up to 90%' }
-const ruleRows = (target, extra) => [
-  ['Profit target', target], ['Drawdown', '20% trailing on equity'], ['Daily loss limit', 'None'], ['Min trading days', 'None'],
-  ['Time limit', 'Unlimited'], ['Consistency rule', 'None'], ['Profit split', '80%, rising to 90% after 3 payouts'], ...extra,
+export const DEFAULT_SIZES = [...SIZES]
+export const DEFAULT_PRICES = JSON.parse(JSON.stringify(PRICES))
+// Editable plan details (numbers in percent). Defaults = the Cera Prop model.
+export const DEFAULT_DETAILS = {
+  'two-step': { name: '2 Step', tag: 'Lowest fee', short: 'Two phases, lowest price', targets: [10, 8], drawdown: 20, split: 80, leverage: 100 },
+  'one-step': { name: '1 Step', tag: 'Most popular', short: 'One target, then funded', targets: [10], drawdown: 20, split: 80, leverage: 100 },
+  instant: { name: 'Instant', tag: 'No evaluation', short: 'Funded from day one', targets: [], drawdown: 20, split: 80, leverage: 100 },
+}
+const pct = (n) => `${+Number(n).toFixed(2)}%`
+const targetText = (t) => (!t.length ? 'None' : t.map(pct).join(' then '))
+const ruleRows = (d, extra) => [
+  ['Profit target', d.targets.length === 2 ? `Phase 1: ${pct(d.targets[0])} · Phase 2: ${pct(d.targets[1])}` : targetText(d.targets)], ['Drawdown', `${pct(d.drawdown)} trailing on equity`], ['Daily loss limit', 'None'], ['Min trading days', 'None'],
+  ['Time limit', 'Unlimited'], ['Consistency rule', 'None'], ['Profit split', `${pct(d.split)}, rising to 90% after 3 payouts`], ...extra,
   ['First payout', 'After 14 days and 10% profit'], ['Then', 'On demand, every 7 days'],
 ]
-function models(m) {
-  const lev = m === 'forex' ? [['Leverage', '1:100']] : [['Leverage', 'BTC, ETH 1:10 · alts 1:5'], ['Trading hours', '24/7, weekends included']]
-  const where = 'on MT5'
+function blurbFor(key, d, where) {
+  if (d.blurb) return d.blurb
+  if (key === 'two-step') return `Hit ${targetText(d.targets)}, ${where}. One rule only: a ${pct(d.drawdown)} trailing drawdown. No daily limit, no time limit.`
+  if (key === 'one-step') return `One phase, one target. Hit ${targetText(d.targets)} ${where} and you are funded. No daily limit, no minimum days.`
+  return `Skip the challenge and trade funded ${where} from day one. Same single rule: ${pct(d.drawdown)} trailing drawdown.`
+}
+function buildModel(key, d, m) {
+  const lev = m === 'forex' ? [['Leverage', `1:${d.leverage}`]] : [['Leverage', 'BTC, ETH 1:10 · alts 1:5'], ['Trading hours', '24/7, weekends included']]
   return {
-    'two-step': {
-      key: 'two-step', name: '2 Step', tag: 'Lowest fee', short: 'Two phases, lowest price',
-      blurb: `Hit 10%, then 8%, ${where}. One rule only: a 20% trailing drawdown. No daily limit, no time limit.`,
-      prices: PRICES['two-step'], target: '10% then 8%', ...COMMON, leverage: lev[0][1],
-      rules: ruleRows('Phase 1: 10% · Phase 2: 8%', lev),
-    },
-    'one-step': {
-      key: 'one-step', name: '1 Step', tag: 'Most popular', short: 'One target, then funded',
-      blurb: `One phase, one target. Hit 10% ${where} and you are funded. No daily limit, no minimum days.`,
-      prices: PRICES['one-step'], target: '10%', ...COMMON, leverage: lev[0][1],
-      rules: ruleRows('10%', lev),
-    },
-    instant: {
-      key: 'instant', name: 'Instant', tag: 'No evaluation', short: 'Funded from day one',
-      blurb: `Skip the challenge and trade funded ${where} from day one. Same single rule: 20% trailing drawdown.`,
-      prices: PRICES.instant, target: 'None', ...COMMON, leverage: lev[0][1],
-      rules: ruleRows('None', lev),
-    },
+    key, name: d.name, tag: d.tag, short: d.short, blurb: blurbFor(key, d, 'on MT5'),
+    prices: PRICES[key], target: targetText(d.targets), daily: 'None', max: `${pct(d.drawdown)} trailing`, days: 'None', split: `${pct(d.split)} up to 90%`, leverage: lev[0][1],
+    rules: ruleRows(d, lev), details: d,
   }
+}
+function models(m, details = DEFAULT_DETAILS) {
+  return Object.fromEntries(Object.keys(DEFAULT_DETAILS).map((k) => [k, buildModel(k, { ...DEFAULT_DETAILS[k], ...(details[k] || {}) }, m)]))
 }
 const forexModels = models('forex')
 const cryptoModels = models('crypto')
@@ -58,7 +61,25 @@ export const MARKET_PLANS = { forex: forexModels, crypto: cryptoModels }
 export const PLANS = forexModels
 export const PLAN_ORDER = ['instant', 'one-step', 'two-step']
 // cheapest challenge on sale (₦4,500, 2 Step ₦50K), for "get funded from" buttons
-export const FROM_PRICE = Math.min(...Object.values(PRICES).flatMap((p) => Object.values(p)))
+export let FROM_PRICE = Math.min(...Object.values(PRICES).flatMap((p) => Object.values(p)))
+
+/**
+ * Apply the admin's catalogue (Admin > Plans) on top of the defaults. Changes the shared objects in place, so every
+ * page and the server see the same sizes, prices and details. catalog = { sizes: [n], models: { key: { prices: {size: price}, name, tag, short, blurb, targets, drawdown, split, leverage } } }
+ */
+export function applyCatalog(catalog) {
+  if (!catalog || typeof catalog !== 'object') return
+  const sizes = Array.isArray(catalog.sizes) ? catalog.sizes.map(Number).filter((n) => Number.isFinite(n) && n >= 1000).sort((a, b) => a - b) : null
+  if (sizes?.length) SIZES.splice(0, SIZES.length, ...[...new Set(sizes)])
+  for (const k of Object.keys(DEFAULT_DETAILS)) {
+    const c = catalog.models?.[k] || {}
+    if (c.prices && typeof c.prices === 'object') for (const [sz, pr] of Object.entries(c.prices)) if (Number(pr) > 0) PRICES[k][sz] = Math.round(Number(pr))
+    const d = { ...DEFAULT_DETAILS[k], ...Object.fromEntries(Object.entries(c).filter(([key]) => key !== 'prices')) }
+    Object.assign(forexModels[k], buildModel(k, d, 'forex'))
+    Object.assign(cryptoModels[k], buildModel(k, d, 'crypto'))
+  }
+  FROM_PRICE = Math.min(...Object.keys(DEFAULT_DETAILS).flatMap((k) => SIZES.map((sz) => PRICES[k][sz] || Infinity)))
+}
 
 const trim = (x) => String(+x.toFixed(2)).replace(/\.0+$/, '')
 // ₦50K, ₦2M, ₦10M
