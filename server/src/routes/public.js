@@ -8,7 +8,7 @@ import { paystackSignatureOk, paystackLive, fulfil } from '../services/provision
 import { paykassaLive, paykassaConfirm, PAYKASSA_COINS } from '../services/paykassa.js'
 import { freeCheckout } from '../services/settings.js'
 import { forexAvailability } from '../services/forex.js'
-import { alatpayLive, signatureOk as alatSignatureOk, txData, lookup as alatLookup, settle as alatSettle } from '../services/alatpay.js'
+import { alatpayLive, signatureOk as alatSignatureOk, txData, lookup as alatLookup, settle as alatSettle, checkBankOrder } from '../services/alatpay.js'
 import { recordClick } from '../services/affiliates.js'
 import rateLimit from 'express-rate-limit'
 import { config } from '../config.js'
@@ -67,7 +67,9 @@ r.post('/webhooks/alatpay', express.raw({ type: '*/*', limit: '200kb' }), h(asyn
   const ref = t?.meta?.reference || (/^CFP/.test(t?.orderId || '') ? t.orderId : '')
   const p = ref ? await Purchase.findOne({ reference: ref, provider: 'alatpay' }) : t?.id ? await Purchase.findOne({ 'payTx.transaction': t.id }) : null
   if (!p) { console.warn('[alatpay] webhook for unknown order', ref || t?.id); return res.send('OK') }
-  if (p.status === 'pending' && t?.id) {
+  if (p.status === 'pending' && p.bank?.transactionId) {
+    try { await checkBankOrder(p, { force: true }) } catch (e) { console.warn('[alatpay] webhook status', e.message); return res.status(502).send('Retry') }
+  } else if (p.status === 'pending' && t?.id) {
     try {
       const out = await alatSettle(p, await alatLookup(t.id))
       if (out.ok) console.log(`[alatpay] ${p.reference} paid`)

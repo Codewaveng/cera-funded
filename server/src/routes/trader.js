@@ -8,8 +8,8 @@ import { quote, MARKET_INFO, PAYOUT, MAX_ALLOCATION } from '../services/plans.js
 import { payoutState } from '../services/payouts.js'
 import { paystackLive, paystackInit, paystackVerify, fulfil } from '../services/provisioning.js'
 import { paykassaLive, paykassaCreate, PAYKASSA_COINS, usdFor } from '../services/paykassa.js'
-import { freeCheckout, alatpayCreds } from '../services/settings.js'
-import { alatpayLive, lookup as alatLookup, settle as alatSettle } from '../services/alatpay.js'
+import { freeCheckout } from '../services/settings.js'
+import { alatpayLive, createVirtualAccount, checkBankOrder } from '../services/alatpay.js'
 import { affiliateStats, balanceOf, AFF_MIN_WITHDRAW } from '../services/affiliates.js'
 import { randomInt } from 'node:crypto'
 import { accountState, placeOrder, closePosition, closeAll } from '../services/crypto.js'
@@ -78,10 +78,14 @@ r.post('/checkout', h(async (req, res) => {
     const p = await Purchase.create({ ...base, total: 0, test: true, provider: 'dev' })
     return res.status(201).json({ purchase: p, devConfirm: `/api/checkout/${p.reference}/dev-confirm` })
   }
-  // ALATPay: naira by card, bank transfer or bank account, in ALATPay's popup. Picked unless the buyer chose USDT.
+  // ALATPay: naira by bank transfer to a one-off account number shown on our own page. Picked unless the buyer chose USDT.
   if (alatpayLive() && !(d.pay === 'usdt' && paykassaLive())) {
     const p = await Purchase.create({ ...base, total: q.total, provider: 'alatpay' })
-    return res.status(201).json({ purchase: p, alatpay: alatSetup(p, req.user) })
+    let bank
+    try { bank = await createVirtualAccount(p, req.user) }
+    catch (e) { await Purchase.updateOne({ _id: p._id }, { $set: { status: 'failed' } }); console.error('[alatpay] virtual account', e.message); throw bad('Could not create your payment account. Please try again in a minute.') }
+    await Purchase.updateOne({ _id: p._id }, { $set: { bank } })
+    return res.status(201).json({ purchase: p, bank: bankView({ ...p.toObject(), bank }) })
   }
   // PayKassa: crypto (stablecoins), priced at the naira total converted at USD_NGN_RATE.
   if (paykassaLive()) {
@@ -103,22 +107,20 @@ r.post('/checkout', h(async (req, res) => {
   res.status(201).json({ purchase: p, devConfirm: `/api/checkout/${p.reference}/dev-confirm` })
 }))
 
-// What ALATPay's popup needs. Only the public key and business id go to the browser.
-const alatSetup = (p, u) => { const c = alatpayCreds(); return { apiKey: c.publicKey, businessId: c.businessId, email: u.email, phone: u.phone || '', firstName: u.firstName, lastName: u.lastName, currency: 'NGN', amount: p.total, reference: p.reference } }
+// The bank details the buyer sees. Only the account number, bank, name, amount and expiry go to the browser.
+const bankView = (p) => p.bank?.accountNumber ? { accountNumber: p.bank.accountNumber, bankName: p.bank.bankName || 'Wema Bank', accountName: p.bank.accountName || '', amount: p.total, expiresAt: p.bank.expiresAt, reference: p.reference } : null
 
-// The popup reports a transaction id; we look it up on ALATPay with the secret key before creating anything.
+// "I have sent the money": check with ALATPay now instead of waiting for the next poll.
 r.post('/checkout/:ref/alatpay', h(async (req, res) => {
   const p = await Purchase.findOne({ reference: req.params.ref, user: req.user._id })
   if (!p || p.provider !== 'alatpay') throw notFound()
-  if (p.status !== 'paid') {
-    const d = parse(z.object({ transactionId: z.string().min(6).max(80) }), req.body)
-    let t
-    try { t = await alatLookup(d.transactionId) } catch (e) { console.warn('[alatpay] lookup', e.message); throw bad('We could not confirm the payment with ALATPay yet. If you were charged, it confirms automatically in a few minutes.') }
-    const out = await alatSettle(p, t)
-    if (!out.ok) { console.warn(`[alatpay] ${p.reference} not settled: ${out.reason}`); throw bad(`Payment not accepted: ${out.reason}. Contact support if you were charged.`) }
+  let note = ''
+  if (p.status === 'pending') {
+    try { const out = await checkBankOrder(p, { force: true }); if (!out.ok) note = 'We have not received the transfer yet. Bank transfers usually land within a few minutes; this page updates by itself.' }
+    catch (e) { console.warn('[alatpay] status', e.message); note = 'We could not reach ALATPay just now. Your payment is safe; this page keeps checking.' }
   }
   const done = await Purchase.findById(p._id)
-  res.json({ purchase: done, account: done.account ? await TradingAccount.findById(done.account) : null })
+  res.json({ purchase: done, note, account: done.account ? await TradingAccount.findById(done.account) : null })
 }))
 
 // Completes an order without payment: in local development, or an admin's test order on the live site.
@@ -141,8 +143,11 @@ r.get('/checkout/:ref', h(async (req, res) => {
   // PayKassa orders are confirmed by PayKassa's notification; the page just polls this until it is paid.
   const coin = PAYKASSA_COINS[p.payCoin]
   const pay = p.provider === 'paykassa' && p.payAddress && coin ? { address: p.payAddress, tag: p.payTag || '', tagName: p.payTagName || '', amount: p.payAmount, currency: p.payCurrency, network: coin.network, label: coin.label, explorer: coin.explorer, expiresAt: p.payExpiresAt, received: p.payTx?.amount || 0 } : null
-  const alatpay = p.provider === 'alatpay' && p.status === 'pending' && alatpayLive() ? alatSetup(p, req.user) : null
-  res.json({ purchase: p, pay, alatpay, account: p.account ? await TradingAccount.findById(p.account) : null })
+  if (p.status === 'pending' && p.provider === 'alatpay' && p.bank?.transactionId) {
+    try { if ((await checkBankOrder(p)).ok) p = await Purchase.findById(p._id) } catch (e) { console.warn('[alatpay] status', e.message) }
+  }
+  const bank = p.provider === 'alatpay' && p.status === 'pending' ? bankView(p) : null
+  res.json({ purchase: p, pay, bank, account: p.account ? await TradingAccount.findById(p.account) : null })
 }))
 
 /* ---------- accounts ---------- */

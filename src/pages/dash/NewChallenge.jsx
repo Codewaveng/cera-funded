@@ -30,13 +30,13 @@ function Steps({ step }) {
 }
 
 // On-site crypto payment: PayKassa's deposit address for this order, the exact USDT amount, and a QR code.
-function CopyRow({ label, value, big }) {
+function CopyRow({ label, value, display, big }) {
   const [done, setDone] = useState(false)
   return (
     <div className="rounded-xl bg-mist px-4 py-3">
       <div className="text-[11.5px] font-medium text-ink-4">{label}</div>
       <div className="mt-1 flex items-center gap-2">
-        <div className={`min-w-0 flex-1 break-all font-mono ${big ? 'text-[20px] font-bold' : 'text-[13.5px]'}`}>{value}</div>
+        <div className={`min-w-0 flex-1 break-all font-mono ${big ? 'text-[20px] font-bold' : 'text-[13.5px]'}`}>{display || value}</div>
         <button type="button" onClick={() => navigator.clipboard?.writeText(String(value)).then(() => { setDone(true); setTimeout(() => setDone(false), 1500) })} className="btn btn-sm btn-ghost shrink-0">{done ? <><Check size={14} />Copied</> : <><Copy size={14} />Copy</>}</button>
       </div>
     </div>
@@ -79,6 +79,40 @@ function PayScreen({ info, orderRef, onCancel }) {
   )
 }
 
+// Naira: bank transfer to a one-off account number made for this order by ALATPay (Wema Bank). No popup.
+function BankScreen({ info, orderRef, note, onSent, onCancel }) {
+  const [now, setNow] = useState(Date.now())
+  const [busy, setBusy] = useState(false)
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t) }, [])
+  const left = info.expiresAt ? Math.max(0, new Date(info.expiresAt) - now) : null
+  const hh = left != null ? `${Math.floor(left / 3600000)}h ${String(Math.floor(left / 60000) % 60).padStart(2, '0')}m` : null
+  const expired = left === 0
+  return (
+    <div className="card mx-auto max-w-xl space-y-4 p-6">
+      <div className="flex items-center justify-between gap-3">
+        <div><div className="text-[12.5px] font-bold uppercase tracking-wider text-brand-600">Pay by bank transfer</div><div className="text-[13px] text-ink-3">From any Nigerian bank app, USSD or POS</div></div>
+        {hh && !expired && <div className="rounded-full bg-mist px-3 py-1 text-[13px] font-semibold"><span className="num">{hh}</span> left</div>}
+      </div>
+      <CopyRow label="Amount (send exactly)" value={String(info.amount)} display={fmtMoney(info.amount)} big />
+      <CopyRow label="Account number" value={info.accountNumber} big />
+      <div className="grid grid-cols-2 gap-3">
+        <div className="rounded-xl bg-mist px-4 py-3"><div className="text-[12px] text-ink-4">Bank</div><div className="font-semibold">{info.bankName}</div></div>
+        <div className="rounded-xl bg-mist px-4 py-3"><div className="text-[12px] text-ink-4">Account name</div><div className="font-semibold">{info.accountName || 'Shown in your bank app'}</div></div>
+      </div>
+      <ul className="space-y-1.5 text-[13px] text-ink-3">
+        <li>• This account number is for <b>this order only</b>. Send <b>exactly {fmtMoney(info.amount)}</b> in one transfer.</li>
+        <li>• Your challenge is created automatically once the money lands, usually within a few minutes. You can leave this page; it stays saved.</li>
+        <li>• The account expires in 24 hours. Don't reuse it for another order.</li>
+      </ul>
+      {expired && <div className="rounded-lg bg-red-50 px-3 py-2 text-[13px] font-medium text-red-700">This account number has expired. Don't send money to it. Start a new order.</div>}
+      {note && <div className="rounded-lg bg-amber-50 px-3 py-2 text-[13px] text-amber-800">{note}</div>}
+      <div className="flex items-center gap-2 text-[13.5px] font-medium"><Loader2 size={15} className="animate-spin text-brand-600" />Waiting for your transfer…</div>
+      {!expired && <button disabled={busy} onClick={async () => { setBusy(true); try { await onSent() } finally { setBusy(false) } }} className="btn btn-md btn-primary w-full font-bold">{busy ? 'Checking…' : "I've sent the money"}</button>}
+      <div className="flex items-center justify-between border-t border-line pt-4 text-[12.5px] text-ink-4"><span>Order <span className="num">{orderRef}</span></span><button onClick={onCancel} className="hover:text-ink">Cancel</button></div>
+    </div>
+  )
+}
+
 export default function NewChallenge() {
   const [params] = useSearchParams()
   const { user } = useAuth()
@@ -106,31 +140,17 @@ export default function NewChallenge() {
   const crypto = !free && method === 'usdt'
   const nairaPay = !free && method === 'naira'
   const [coin, setCoin] = useState('usdt_trc20')
-  const [alat, setAlat] = useState(null) // ALATPay popup settings for the order being paid
+  const [bank, setBank] = useState(null) // bank transfer details for the order being paid
   // Crypto: the buyer pays to a PayKassa address shown right here (no redirect). The order is remembered in this
   // browser so a refresh comes back to the same payment screen; it confirms itself when PayKassa notifies us.
   const [waitRef, setWaitRef] = useState(() => { try { return sessionStorage.getItem('cera_pending_ref') } catch { return null } })
   const [payInfo, setPayInfo] = useState(null)
   const [waitNote, setWaitNote] = useState('')
-  const forget = () => { try { sessionStorage.removeItem('cera_pending_ref') } catch {} setWaitRef(null); setPayInfo(null); setAlat(null); setWaitNote('') }
-  // ALATPay popup: the transaction it reports is checked by our server with ALATPay before the account is created
-  const openAlat = async (cfg) => {
-    setPayErr('')
-    try {
-      if (!window.Alatpay) await new Promise((ok, fail) => { const el = document.createElement('script'); el.src = 'https://web.alatpay.ng/js/alatpay.js'; el.onload = ok; el.onerror = () => fail(new Error('Could not load ALATPay. Check your connection and try again.')); document.body.appendChild(el) })
-      const popup = window.Alatpay.setup({
-        apiKey: cfg.apiKey, businessId: cfg.businessId, email: cfg.email, phone: cfg.phone, firstName: cfg.firstName, lastName: cfg.lastName,
-        currency: 'NGN', amount: cfg.amount, metadata: { reference: cfg.reference },
-        onTransaction: async (resp) => {
-          const id = resp?.id || resp?.data?.id || resp?.transactionId || resp?.data?.transactionId
-          if (!id) return
-          try { const r = await post(`/checkout/${cfg.reference}/alatpay`, { transactionId: String(id) }); if (r.purchase?.status === 'paid') { forget(); setCreated(r.account); setStep(2) } }
-          catch (e) { setWaitNote(e.message) }
-        },
-        onClose: () => {},
-      })
-      popup.show()
-    } catch (e) { setPayErr(e.message); setWaitNote(e.message) }
+  const forget = () => { try { sessionStorage.removeItem('cera_pending_ref') } catch {} setWaitRef(null); setPayInfo(null); setBank(null); setWaitNote('') }
+  // "I've sent the money": ask the server to check with ALATPay right away
+  const checkBank = async () => {
+    try { const r = await post(`/checkout/${waitRef}/alatpay`); if (r.purchase?.status === 'paid') { forget(); setCreated(r.account); setStep(2) } else setWaitNote(r.note || '') }
+    catch (e) { setWaitNote(e.message) }
   }
   useEffect(() => {
     if (!waitRef) return
@@ -142,10 +162,10 @@ export default function NewChallenge() {
         if (r.purchase?.status === 'paid') { try { sessionStorage.removeItem('cera_pending_ref') } catch {} setCreated(r.account); setWaitRef(null); setPayInfo(null); setStep(2); return }
         if (r.purchase?.status === 'failed') { setWaitNote('This payment did not go through. Nothing was created; you can start a new order.'); return }
         if (r.pay) setPayInfo(r.pay)
-        else if (r.purchase?.provider === 'alatpay' && r.alatpay) setAlat(r.alatpay)
+        else if (r.purchase?.provider === 'alatpay' && r.bank) setBank(r.bank)
         else if (r.purchase?.provider !== 'paykassa') { forget(); return }
       } catch (e) { if (e.status === 404) { forget(); return } }
-      setTimeout(tick, 5000)
+      setTimeout(tick, 8000)
     }
     tick()
     return () => { stop = true }
@@ -154,7 +174,7 @@ export default function NewChallenge() {
     setPaying(true); setPayErr('')
     try {
       const r = await post('/checkout', { market, model: plan, size, platform, promoCode: applied ? code : undefined, ...(test ? { test: true } : {}), ...(crypto ? { coin, pay: 'usdt' } : {}), ...(nairaPay ? { pay: 'naira' } : {}) })
-      if (r.alatpay) { try { sessionStorage.setItem('cera_pending_ref', r.purchase.reference) } catch {} setAlat(r.alatpay); setWaitRef(r.purchase.reference); openAlat(r.alatpay); return }
+      if (r.bank) { try { sessionStorage.setItem('cera_pending_ref', r.purchase.reference) } catch {} setBank(r.bank); setWaitRef(r.purchase.reference); scrollTo(0, 0); return }
       if (r.pay) { try { sessionStorage.setItem('cera_pending_ref', r.purchase.reference) } catch {} setPayInfo(r.pay); setWaitRef(r.purchase.reference); scrollTo(0, 0); return }
       const done = await post(`/checkout/${r.purchase.reference}/dev-confirm`)
       setCreated(done.account)
@@ -171,18 +191,8 @@ export default function NewChallenge() {
     <>
       <DashTitle title="New challenge" sub="Configure your account, pay, and get your login in minutes." />
       <Steps step={waitRef ? 1 : step} />
-      {waitRef && alat && !payInfo ? (
-        <div className="card mx-auto flex max-w-xl flex-col items-center p-10 text-center">
-          <Loader2 size={34} className="animate-spin text-brand-600" />
-          <h2 className="mt-5 text-xl font-semibold">Finish paying in the ALATPay window</h2>
-          <p className="mt-2 text-[14.5px] text-ink-3">Pay {fmtMoney(alat.amount)} by card, bank transfer or bank account. Your challenge is created as soon as ALATPay confirms, usually within a minute.</p>
-          {waitNote && <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-[13.5px] text-amber-800">{waitNote}</p>}
-          <div className="num mt-4 text-[12.5px] text-ink-4">Order {waitRef}</div>
-          <div className="mt-5 flex gap-2">
-            <button onClick={() => openAlat(alat)} className="btn btn-md btn-primary font-bold">Open payment again</button>
-            <button onClick={() => { if (confirm('Leave this payment? If you already paid, stay: your challenge is created as soon as it confirms.')) forget() }} className="btn btn-md btn-ghost">Cancel</button>
-          </div>
-        </div>
+      {waitRef && bank && !payInfo ? (
+        <BankScreen info={bank} orderRef={waitRef} note={waitNote} onSent={checkBank} onCancel={() => { if (confirm('Leave this payment? If you already sent the money, stay: your challenge is created as soon as it lands.')) forget() }} />
       ) : waitRef && (waitNote || !payInfo ? (
         <div className="card mx-auto flex max-w-xl flex-col items-center p-10 text-center">
           {!waitNote && <Loader2 size={34} className="animate-spin text-brand-600" />}
@@ -238,7 +248,7 @@ export default function NewChallenge() {
               {!free && methods.length > 1 && (
                 <Panel title="How do you want to pay?">
                   <div className="grid gap-2 sm:grid-cols-2">
-                    {[['naira', 'Naira', 'Card, bank transfer or bank account (ALATPay)'], ['usdt', 'USDT', 'Crypto from any wallet or exchange']].map(([k, t, sub]) => (
+                    {[['naira', 'Naira', 'Bank transfer from any Nigerian bank'], ['usdt', 'USDT', 'Crypto from any wallet or exchange']].map(([k, t, sub]) => (
                       <button key={k} onClick={() => setChoice(k)} className={`rounded-2xl border p-3.5 text-left transition ${method === k ? 'border-brand-500 bg-brand-50 ring-4 ring-brand-500/10' : 'border-line hover:border-ink/20'}`}><span className="block text-[14px] font-semibold">{t}</span><span className="block text-[12px] text-ink-4">{sub}</span></button>
                     ))}
                   </div>
@@ -247,7 +257,7 @@ export default function NewChallenge() {
               {nairaPay ? (
                 <Panel title="Pay in naira">
                   <div className="rounded-xl border border-dashed border-line bg-mist/60 p-4 text-[13.5px] leading-relaxed text-ink-3">
-                    You pay <b className="text-ink">{fmtMoney(total)}</b> in ALATPay's secure window, by card, bank transfer or bank account. Your challenge is created automatically as soon as the payment confirms.
+                    You get an account number for this order right here. Transfer <b className="text-ink">{fmtMoney(total)}</b> to it from any Nigerian bank and your challenge is created automatically once the money lands.
                   </div>
                 </Panel>
               ) : crypto ? (

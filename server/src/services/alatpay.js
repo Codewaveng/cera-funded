@@ -1,5 +1,8 @@
 // ALATPay (Wema Bank) naira payments.
-//  - The buyer pays in ALATPay's popup (web.alatpay.ng/js/alatpay.js) with our public key + business ID.
+//  - The buyer pays by bank transfer to a one-off virtual account we create for the order and show on our own page
+//      POST /bank-transfer/api/v1/bankTransfer/virtualAccount   (valid 24 hours)
+//      GET  /bank-transfer/api/v1/bankTransfer/transactions/{transactionId}   (status)
+//    The money settles to the business's ALATPay account. No ALATPay popup.
 //  - We never trust the browser: every payment is looked up on ALATPay's API with the secret key
 //      GET https://apibox.alatpay.ng/alatpaytransaction/api/v1/transactions/{transactionId}
 //      header Ocp-Apim-Subscription-Key: <secret key>
@@ -29,13 +32,13 @@ export function txData(body) {
     d = inner
   }
   if (!d || typeof d !== 'object') return null
-  const customer = pick(d, 'Customer') || {}
+  const customer = pick(d, 'Customer') || pick(pick(d, 'VirtualAccount') || {}, 'Customer') || {}
   let meta = pick(customer, 'Metadata') ?? pick(d, 'Metadata')
   if (typeof meta === 'string') { try { meta = JSON.parse(meta) } catch { meta = { raw: meta } } }
   return {
     id: String(pick(d, 'Id') || pick(customer, 'TransactionId') || ''),
     status: String(pick(d, 'Status') || '').toLowerCase(),
-    amount: Number(pick(d, 'Amount')) || 0,
+    amount: Number(pick(d, 'AmountSent')) > 0 ? Number(pick(d, 'AmountSent')) : Number(pick(d, 'Amount')) || 0,
     currency: String(pick(d, 'Currency') || '').toUpperCase(),
     businessId: String(pick(d, 'BusinessId') || ''),
     orderId: pick(d, 'OrderId') ? String(pick(d, 'OrderId')) : '',
@@ -45,10 +48,12 @@ export function txData(body) {
   }
 }
 
-async function call(path) {
+async function call(path, payload) {
   const c = alatpayCreds()
   let r
-  try { r = await fetch(`${API}${path}`, { headers: { 'Ocp-Apim-Subscription-Key': c.secretKey, accept: 'application/json' }, signal: AbortSignal.timeout(20000) }) }
+  const init = { headers: { 'Ocp-Apim-Subscription-Key': c.secretKey, accept: 'application/json' }, signal: AbortSignal.timeout(20000) }
+  if (payload) Object.assign(init, { method: "POST", body: JSON.stringify(payload), headers: { ...init.headers, 'content-type': 'application/json' } })
+  try { r = await fetch(`${API}${path}`, init) }
   catch (e) { throw new Error(`Could not reach ALATPay: ${e.message}`) }
   const body = await r.json().catch(() => null)
   if (r.status === 401) throw new Error('ALATPay refused the secret key (401). Check the Secret Key in Admin > Payments.')
@@ -73,7 +78,7 @@ export async function settle(purchase, t) {
   if (t.currency && t.currency !== 'NGN') return { ok: false, reason: `paid in ${t.currency}, not NGN` }
   if (c.businessId && t.businessId && t.businessId.toLowerCase() !== c.businessId.toLowerCase()) return { ok: false, reason: 'payment belongs to another business' }
   if (t.amount + 1 < purchase.total) return { ok: false, reason: `paid ₦${t.amount}, order is ₦${purchase.total}` }
-  // our order reference travels in the popup metadata; ALATPay's own OrderId is only ours if it looks like one
+  // our order reference travels as the OrderId and in the metadata; ALATPay's own OrderId is only ours if it looks like one
   const ref = t.meta?.reference || t.meta?.orderRef || (/^CFP/.test(t.orderId) ? t.orderId : '')
   if (ref && ref !== purchase.reference) return { ok: false, reason: 'payment is for another order' }
   if (!ref && t.email) {
@@ -87,6 +92,62 @@ export async function settle(purchase, t) {
   catch (e) { if (e.code === 11000) return { ok: false, reason: 'this payment was already used for another order' }; throw e }
   if (purchase.status === 'pending') await fulfil(purchase._id, null)
   return { ok: true }
+}
+
+const BANKS = { '035': 'Wema Bank', '058': 'GTBank', '044': 'Access Bank', '232': 'Sterling Bank', '057': 'Zenith Bank', '011': 'First Bank', '033': 'UBA' }
+
+/** Create the order's own bank account number. The buyer transfers the exact amount to it from any Nigerian bank. */
+export async function createVirtualAccount(purchase, user) {
+  const c = alatpayCreds()
+  const body = await call('/bank-transfer/api/v1/bankTransfer/virtualAccount', {
+    businessId: c.businessId, amount: purchase.total, currency: 'NGN', orderId: purchase.reference,
+    description: `Cera Funded challenge ${purchase.reference}`,
+    customer: { email: user.email, phone: user.phone || '', firstName: user.firstName || 'Cera', lastName: user.lastName || 'Trader', metadata: JSON.stringify({ reference: purchase.reference }) },
+  })
+  const d = pick(body, 'Data') || body
+  const accountNumber = String(pick(d, 'VirtualBankAccountNumber') || '')
+  const transactionId = String(pick(d, 'TransactionId') || pick(d, 'Id') || '')
+  if (!/^\d{10}$/.test(accountNumber) || !transactionId) throw new Error(`ALATPay did not return an account number${pick(body, 'Message') ? `: ${pick(body, 'Message')}` : ''}`)
+  const bankCode = String(pick(d, 'VirtualBankCode') || '035')
+  const exp = new Date(pick(d, 'ExpiredAt') || Date.now() + 24 * 3600e3)
+  return {
+    accountNumber, bankCode, bankName: BANKS[bankCode] || 'Wema Bank',
+    accountName: String(pick(d, 'AccountName') || pick(d, 'VirtualAccountName') || pick(d, 'BusinessName') || ''),
+    transactionId, expiresAt: isNaN(exp) ? new Date(Date.now() + 24 * 3600e3) : exp,
+  }
+}
+
+/** Ask ALATPay whether the transfer to an order's virtual account has arrived. */
+export async function bankStatus(transactionId) {
+  if (!/^[A-Za-z0-9-]{6,80}$/.test(String(transactionId || ''))) throw new Error('Bad transaction id')
+  const t = txData(await call(`/bank-transfer/api/v1/bankTransfer/transactions/${encodeURIComponent(transactionId)}`))
+  if (!t) throw new Error('ALATPay returned no transaction')
+  if (!t.id) t.id = String(transactionId)
+  return t
+}
+
+/** Check one pending bank-transfer order and create the account once the money is in. */
+const lastCheck = new Map()
+export async function checkBankOrder(p, { force = false } = {}) {
+  if (!p || p.status !== 'pending' || p.provider !== 'alatpay' || !p.bank?.transactionId || !alatpayLive()) return { ok: false }
+  const key = String(p._id)
+  if (!force && Date.now() - (lastCheck.get(key) || 0) < 8000) return { ok: false, reason: 'checked recently' }
+  lastCheck.set(key, Date.now())
+  const t = await bankStatus(p.bank.transactionId)
+  if (!OK_STATUS.has(t.status)) return { ok: false, reason: `payment is ${t.status || 'not received yet'}` }
+  const out = await settle(p, t)
+  if (out.ok) console.log(`[alatpay] ${p.reference} paid by bank transfer`)
+  else console.warn(`[alatpay] ${p.reference} NOT fulfilled: ${out.reason}`)
+  return out
+}
+
+/** Every 2 minutes, check unpaid bank-transfer orders from the last 25 hours, so buyers who close the page still get their account. */
+export function startBankTransferSweep() {
+  setInterval(async () => {
+    if (!alatpayLive()) return
+    const list = await Purchase.find({ provider: 'alatpay', status: 'pending', 'bank.transactionId': { $type: 'string' }, createdAt: { $gte: new Date(Date.now() - 25 * 3600e3) } }).limit(50).catch(() => [])
+    for (const p of list) { try { await checkBankOrder(p) } catch (e) { console.warn('[alatpay] sweep', p.reference, e.message) } }
+  }, 120_000).unref?.()
 }
 
 /** Webhook signature: base64(HMAC-SHA256(raw body, webhook secret)) in the x-signature header. */

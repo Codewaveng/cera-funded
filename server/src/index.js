@@ -20,6 +20,7 @@ import { startFeed, feed, mids, source } from './services/hyperliquid.js'
 import { startCryptoEngine } from './services/crypto.js'
 import { startForexSync } from './services/forex.js'
 import { loadSettings, startSettingsRefresh } from './services/settings.js'
+import { startBankTransferSweep } from './services/alatpay.js'
 
 const app = express()
 app.set('trust proxy', 1)
@@ -27,12 +28,12 @@ app.use(helmet({
   contentSecurityPolicy: {
     directives: {
       defaultSrc: ["'self'"],
-      scriptSrc: ["'self'", 'https://web.alatpay.ng'], // ALATPay checkout popup
+      scriptSrc: ["'self'"],
       styleSrc: ["'self'", "'unsafe-inline'", 'https://api.fontshare.com', 'https://fonts.googleapis.com'],
       fontSrc: ["'self'", 'data:', 'https://cdn.fontshare.com', 'https://api.fontshare.com', 'https://fonts.gstatic.com'],
       imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
-      connectSrc: ["'self'", 'ws:', 'wss:', 'https://apibox.alatpay.ng', 'https://web.alatpay.ng'],
-      frameSrc: ["'self'", 'https://web.alatpay.ng', 'https://*.alatpay.ng'],
+      connectSrc: ["'self'", 'ws:', 'wss:'],
+      frameSrc: ["'self'"],
       workerSrc: ["'self'", 'blob:'],
       objectSrc: ["'none'"],
       frameAncestors: ["'none'"],
@@ -89,7 +90,7 @@ async function main() {
   startSettingsRefresh()
   await startFeed()
   // the PC forex worker (FOREX_WORKER=true) leaves crypto to the Render server, so it is never run twice
-  if (process.env.FOREX_WORKER !== 'true') startCryptoEngine()
+  if (process.env.FOREX_WORKER !== 'true') { startCryptoEngine(); startBankTransferSweep() }
   else console.log('[crypto] engine off on the forex worker (runs on the web server)')
   if (config.forexWorker) startForexSync()
   else console.log('[forex] MT5 sync off on this instance (FOREX_WORKER=false)')
