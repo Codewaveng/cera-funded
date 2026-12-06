@@ -6,6 +6,7 @@ import { Segmented } from '../../components/PlanPicker'
 import { useAuth } from '../../lib/auth'
 import { get, post, put } from '../../lib/api'
 import { fmtSize, fmtMoney, SIZES } from '../../data/plans'
+import PartnerCard from '../../components/PartnerCard'
 
 // Admin console: business overview, Exness demo pool, trader accounts, payouts and KYC.
 // Every call goes to /api/admin/*, which the server only answers for admin accounts.
@@ -665,7 +666,13 @@ function Wipe() {
   )
 }
 
-const TABS = { overview: ['Overview', Overview], payouts: ['Withdrawals', Payouts], grants: ['Add account', Grants], support: ['Support', Support], affiliates: ['Affiliates', Affiliates], payments: ['Payments', Payments], accounts: ['Accounts', Accounts], pool: ['MT5 pool', Pool], plans: ['Plans', Plans], kyc: ['KYC', Kyc], users: ['Users', Users], wipe: ['Wipe data', Wipe] }
+// Partner announcement graphic (also on the Affiliate manager page)
+function PartnerGraphic() {
+  const team = useLoad('/manager/overview')
+  return <Panel title="Partner announcement graphic"><PartnerCard affiliates={team.data?.rows || []} /></Panel>
+}
+
+const TABS = { overview: ['Overview', Overview], payouts: ['Withdrawals', Payouts], grants: ['Add account', Grants], support: ['Support', Support], affiliates: ['Affiliates', Affiliates], graphic: ['Partner graphic', PartnerGraphic], payments: ['Payments', Payments], accounts: ['Accounts', Accounts], pool: ['MT5 pool', Pool], plans: ['Plans', Plans], kyc: ['KYC', Kyc], users: ['Users', Users], wipe: ['Wipe data', Wipe] }
 
 export default function Admin() {
   const { user } = useAuth()

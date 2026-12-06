@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Navigate } from 'react-router-dom'
-import { RefreshCw, UserPlus, X } from 'lucide-react'
+import { RefreshCw, UserPlus, X, Image as ImageIcon } from 'lucide-react'
+import PartnerCard from '../../components/PartnerCard'
 import { DashTitle, Panel } from './DashLayout'
 import { useAuth, useApi } from '../../lib/auth'
 import { post, put, del } from '../../lib/api'
@@ -66,7 +67,7 @@ function RequestAccount({ onDone }) {
   )
 }
 
-function Drawer({ row, maxRate, onClose, onSaved }) {
+function Drawer({ row, maxRate, onClose, onSaved, onGraphic }) {
   const detail = useApi(row ? `/manager/affiliates/${row.id}` : null)
   const [rate, setRate] = useState(String(row.rate))
   const [codes, setCodes] = useState(row.codes.filter((c) => !c.main).map((c) => c.code).join(', '))
@@ -82,7 +83,7 @@ function Drawer({ row, maxRate, onClose, onSaved }) {
           <label className="text-[12.5px] text-ink-3">Commission %<input type="number" min="0" max={maxRate} step="0.5" value={rate} onChange={(e) => setRate(e.target.value)} className="input mt-1" /></label>
           <label className="text-[12.5px] text-ink-3">Custom codes<input value={codes} onChange={(e) => setCodes(e.target.value)} className="input mt-1" /></label>
         </div>
-        <div className="mt-3 flex gap-2"><button onClick={save} className="btn btn-md btn-primary font-bold">Save</button><button onClick={remove} className="btn btn-md btn-ghost text-red-600">Remove from group</button></div>
+        <div className="mt-3 flex gap-2"><button onClick={save} className="btn btn-md btn-primary font-bold">Save</button><button onClick={() => onGraphic(row)} className="btn btn-md btn-ghost"><ImageIcon size={15} />Announcement graphic</button><button onClick={remove} className="btn btn-md btn-ghost text-red-600">Remove from group</button></div>
         <div className="mt-3"><Msg m={msg} /></div>
         {!st ? <div className="mt-8 text-ink-4">Loading…</div> : (
           <>
@@ -105,6 +106,9 @@ export default function Manager() {
   const { user } = useAuth()
   const o = useApi('/manager/overview')
   const [open, setOpen] = useState(null)
+  const [card, setCard] = useState(null)
+  const cardRef = useRef(null)
+  const makeGraphic = (r) => { setOpen(null); setCard({ name: r.name, code: (r.codes.find((c) => !c.main) || r.codes[0])?.code || '', at: Date.now() }); setTimeout(() => cardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50) }
   if (user && !['affiliate_manager', 'admin'].includes(user.role)) return <Navigate to="/dashboard" replace />
   const d = o.data
   const t = d?.totals
@@ -148,7 +152,10 @@ export default function Manager() {
           <RequestAccount onDone={o.reload} />
         </div>
       </div>
-      {open && <Drawer row={open} maxRate={d?.maxRate || 20} onClose={() => setOpen(null)} onSaved={o.reload} />}
+      <div ref={cardRef} className="mt-6 scroll-mt-24">
+        <Panel title="Partner announcement graphic"><PartnerCard affiliates={d?.rows || []} initial={card} /></Panel>
+      </div>
+      {open && <Drawer row={open} maxRate={d?.maxRate || 20} onClose={() => setOpen(null)} onSaved={o.reload} onGraphic={makeGraphic} />}
     </>
   )
 }
