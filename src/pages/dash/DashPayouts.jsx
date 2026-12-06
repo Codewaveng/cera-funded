@@ -77,7 +77,7 @@ export default function DashPayouts() {
         <div className="card flex flex-col items-center gap-3 p-12 text-center">
           <span className="grid h-16 w-16 place-items-center rounded-full bg-brand-50 text-brand-600"><Award size={28} /></span>
           <div className="text-[20px] font-black">Payouts unlock when you are funded</div>
-          <p className="max-w-md text-[14px] text-ink-3">Pass your challenge (or buy an Instant account) and your profit share becomes withdrawable here, paid to your Nigerian bank or in USDT.</p>
+          <p className="max-w-md text-[14px] text-ink-3">Pass your challenge and your profit share becomes withdrawable here, paid to your Nigerian bank or in USDT.</p>
           <div className="mt-2 flex gap-2"><Link to="/dashboard/accounts" className="btn btn-md btn-ghost">My accounts</Link><Link to="/dashboard/new-challenge" className="btn btn-md btn-dark font-bold"><PlusCircle size={16} />Buy challenge</Link></div>
         </div>
         {payouts.length > 0 && <History payouts={payouts} />}

@@ -11,7 +11,7 @@ import { naira, fmtSize, SIZES } from '../../data/plans'
 // (the admin approves those). Admins can open this page too.
 const errText = (e) => (e?.details ? Object.values(e.details).flat()[0] : e?.message) || 'Something went wrong'
 const dmy = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit' }) : '—')
-const MODELS = [['instant', 'Instant'], ['one-step', '1 Step'], ['two-step', '2 Step']]
+const MODELS = [['two-step', '2 Step'], ['one-step', '1 Step']]
 const PHASES = [['', 'Normal start'], ['phase1', 'Phase 1'], ['phase2', 'Phase 2'], ['funded', 'Funded']]
 const Stat = ({ k, v }) => <div className="card p-4"><div className="text-[12.5px] text-ink-3">{k}</div><div className="num mt-1 text-[22px] font-black">{v}</div></div>
 const Msg = ({ m }) => (m ? <div className={`rounded-lg px-3 py-2 text-[13px] ${m.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-700'}`}>{m.t}</div> : null)
@@ -42,7 +42,7 @@ function AddAffiliate({ maxRate, onDone }) {
 }
 
 function RequestAccount({ onDone }) {
-  const [f, setF] = useState({ email: '', model: 'instant', size: SIZES[1], phase: '', note: '' })
+  const [f, setF] = useState({ email: '', model: 'two-step', size: SIZES[1], phase: '', note: '' })
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState(null)
   const go = async (e) => {

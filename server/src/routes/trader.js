@@ -54,7 +54,7 @@ r.post('/me/kyc', h(async (req, res) => {
 }))
 
 /* ---------- checkout ---------- */
-const Checkout = z.object({ market: z.enum(['forex', 'crypto']), model: z.enum(['two-step', 'one-step', 'instant']), size: z.number().int(), platform: z.string().optional(), promoCode: z.string().optional(), test: z.boolean().optional(), coin: z.string().optional(), pay: z.enum(['naira', 'usdt']).optional() })
+const Checkout = z.object({ market: z.enum(['forex', 'crypto']), model: z.enum(['two-step', 'one-step'], { errorMap: () => ({ message: 'Pick 2 Step or 1 Step' }) }), size: z.number().int(), platform: z.string().optional(), promoCode: z.string().optional(), test: z.boolean().optional(), coin: z.string().optional(), pay: z.enum(['naira', 'usdt']).optional() })
 
 r.post('/checkout', h(async (req, res) => {
   const d = parse(Checkout, req.body)

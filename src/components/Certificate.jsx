@@ -3,12 +3,18 @@ import { useEffect, useId, useRef, useState } from 'react'
 import QRCode from 'qrcode'
 
 const W = 1600, H = 1100
-const TITLES = { payout: 'Payout Certificate', funded: 'Funded Trader', phase: 'Phase Passed' }
+const TITLES = { payout: 'Payout Certificate', funded: 'Certificate of Achievement', phase: 'Certificate of Achievement' }
+// which step was passed: stored on new certificates; older ones fall back by kind
+const stepOf = (c) => c.meta?.step || (c.kind === 'phase' ? 'phase1' : c.kind === 'funded' ? 'funded' : null)
+const BADGE = { phase1: 'PHASE 1 PASSED · 2 STEP', phase2: 'PHASE 2 PASSED · FUNDED', 'one-step': '1 STEP PASSED · FUNDED', funded: 'FUNDED TRADER' }
 const LINES = {
-  payout: (c) => `has been paid a profit share of`,
+  payout: () => `has been paid a profit share of`,
+  phase1: () => `has successfully passed Phase 1 of the Cera Funded 2 Step evaluation on an account of`,
+  phase2: () => `has passed Phase 2 of the 2 Step evaluation and is now a Cera Funded trader on an account of`,
+  'one-step': () => `has passed the 1 Step evaluation and is now a Cera Funded trader on an account of`,
   funded: () => `has passed the Cera Funded evaluation and now trades a funded account of`,
-  phase: () => `has passed Phase 1 of the Cera Funded evaluation on an account of`,
 }
+const PLAN_NAME = { 'two-step': '2 Step', 'one-step': '1 Step', instant: 'Instant' }
 const fmt = (n) => `₦${Math.round(n || 0).toLocaleString('en-NG')}`
 
 export function certUrl(code) { return `${window.location.origin}/verify/${code}` }
@@ -22,11 +28,13 @@ export default function Certificate({ cert, name, svgRef }) {
   const kind = cert.kind || 'payout'
   const date = new Date(cert.createdAt || cert.issuedAt || Date.now()).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
   const meta = cert.meta || {}
+  const step = kind === 'payout' ? null : stepOf(cert)
+  const badge = step ? BADGE[step] : null
   const rows = [
     ['Certificate ID', cert.code],
     ['Issued', date],
     [kind === 'payout' ? 'Paid out' : 'Account size', fmt(cert.amount)],
-    ['Market', meta.market === 'crypto' ? 'Crypto' : meta.market === 'forex' ? 'Forex · MT5' : 'Cera Funded'],
+    kind !== 'payout' && meta.model ? ['Programme', `${PLAN_NAME[meta.model] || 'Challenge'} · ${meta.market === 'crypto' ? 'Crypto' : 'MT5'}`] : ['Market', meta.market === 'crypto' ? 'Crypto' : meta.market === 'forex' ? 'Forex · MT5' : 'Cera Funded'],
   ]
   // guilloche rings
   const rings = Array.from({ length: 18 }, (_, i) => i)
@@ -58,11 +66,17 @@ export default function Certificate({ cert, name, svgRef }) {
       <text x={W - 110} y="150" textAnchor="end" fontSize="18" fill="#fff" fillOpacity=".55" letterSpacing="4">VERIFIED · {cert.code}</text>
 
       {/* title */}
-      <text x="110" y="300" fontSize="24" fontWeight="700" fill={`url(#gold${uid})`} letterSpacing="9">{TITLES[kind].toUpperCase()}</text>
-      <text x="110" y="350" fontSize="22" fill="#fff" fillOpacity=".6">This certifies that</text>
-      <text x="106" y="452" fontSize="92" fontWeight="900" fill="#fff" letterSpacing="-3">{name}</text>
-      <text x="110" y="512" fontSize="24" fill="#fff" fillOpacity=".7">{LINES[kind](cert)}</text>
-      <text x="104" y="640" fontSize="128" fontWeight="900" fill={`url(#gold${uid})`} letterSpacing="-5">{fmt(cert.amount)}</text>
+      <text x="110" y={badge ? 286 : 300} fontSize={badge ? 30 : 24} fontWeight="700" fill={`url(#gold${uid})`} letterSpacing={badge ? 8 : 9}>{TITLES[kind].toUpperCase()}</text>
+      {badge && (
+        <g transform="translate(110 310)">
+          <rect width={badge.length * 13.6 + 48} height="44" rx="22" fill="#C8F542" />
+          <text x="24" y="29" fontSize="18" fontWeight="800" fill="#04170E" letterSpacing="3">{badge}</text>
+        </g>
+      )}
+      <text x="110" y={badge ? 402 : 350} fontSize="22" fill="#fff" fillOpacity=".6">This certifies that</text>
+      <text x="106" y={badge ? 482 : 452} fontSize="92" fontWeight="900" fill="#fff" letterSpacing="-3">{name}</text>
+      <text x="110" y={badge ? 534 : 512} fontSize="24" fill="#fff" fillOpacity=".7">{(LINES[step || kind] || LINES[kind])(cert)}</text>
+      <text x="104" y={badge ? 654 : 640} fontSize="128" fontWeight="900" fill={`url(#gold${uid})`} letterSpacing="-5">{fmt(cert.amount)}</text>
 
       {/* detail grid */}
       <g transform="translate(110 760)">

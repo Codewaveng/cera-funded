@@ -1,5 +1,6 @@
 // Challenge catalogue: one platform, MetaTrader 5 (Exness demos): forex, gold, indices and crypto.
-// Three models, naira-denominated sizes. Prices and rules from the Cera Prop model.
+// Two models on sale (2 Step, 1 Step), naira-denominated sizes. Instant is no longer sold; its data stays for
+// accounts bought before. Naira-denominated sizes. Prices and rules from the Cera Prop model.
 export const SIZES = [50000, 100000, 200000, 500000, 1000000, 2000000, 5000000, 10000000]
 export const MAX_ALLOCATION = 10000000 // combined starting balance of a trader's live accounts
 // Test account for checking payments end to end: a ₦100 account that costs ₦100, no promo, 10 in stock.
@@ -59,7 +60,9 @@ export const MARKET_INFO = {
 
 export const MARKET_PLANS = { forex: forexModels, crypto: cryptoModels }
 export const PLANS = forexModels
-export const PLAN_ORDER = ['instant', 'one-step', 'two-step']
+export const PLAN_ORDER = ['one-step', 'two-step']
+// models that can be bought or given out; 'instant' accounts bought earlier keep working
+export const ON_SALE = ['two-step', 'one-step']
 // cheapest challenge on sale (₦4,500, 2 Step ₦50K), for "get funded from" buttons
 export let FROM_PRICE = Math.min(...Object.values(PRICES).flatMap((p) => Object.values(p)))
 

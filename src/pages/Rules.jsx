@@ -6,7 +6,7 @@ import { CtaBand } from '../components/sections'
 
 const CORE = [
   ['20% trailing drawdown (the one main rule)', 'Every account, evaluation and funded, has one hard rule. The floor starts at 80% of your starting balance and follows your highest equity (floating P&L included) upwards, always 20% of the starting balance below it. It never moves down and never stops. If equity touches or falls below the floor, the account closes immediately.'],
-  ['Profit target', '2 Step: 10% in Phase 1, then 8% in Phase 2. 1 Step: 10%. Instant: no target, you are funded from day one.'],
+  ['Profit target', '2 Step: 10% in Phase 1, then 8% in Phase 2. 1 Step: 10%. Every step you pass earns a certificate of achievement.'],
   ['No other limits', 'No daily loss limit. No time limit. No minimum trading days. No consistency rule. No inactivity rule.'],
   ['Payouts', 'First payout 14 calendar days after funding, once you are 10% in profit. Then on demand, every 7 days. Split 80%, rising to 90% after 3 successful payouts. Minimum payout ₦5,000. KYC before your first payout.'],
   ['Maximum allocation', 'Up to ₦10,000,000 combined starting balance across all your live accounts.'],

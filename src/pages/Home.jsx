@@ -339,7 +339,7 @@ function Why() {
 /* ---------------- Steps ---------------- */
 function Steps() {
   const steps = [
-    [Zap, 'Pick and pay', 'Choose 2 Step, 1 Step or Instant and a naira size from ₦50K to ₦10M. Pay in USDT. Your MT5 login lands in minutes.'],
+    [Zap, 'Pick and pay', 'Choose 2 Step or 1 Step and a naira size from ₦50K to ₦10M. Pay in USDT. Your MT5 login lands in minutes.'],
     [Clock3, 'Pass on your clock', 'Hit 10% (1 Step) or 10% then 8% (2 Step) on MT5. One rule: 20% trailing drawdown. No daily limit, no time limit.'],
     [Wallet, 'Get paid', 'First payout 14 days after funding at 10% profit, then every 7 days on demand. 80% split, rising to 90%.'],
   ]

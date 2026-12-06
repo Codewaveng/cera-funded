@@ -45,14 +45,14 @@ export function Certificates() {
   const list = data?.certificates || []
   return (
     <>
-      <DashTitle title="Certificates" sub="Every phase passed and every payout earns a certificate with a QR code anyone can scan to verify." />
+      <DashTitle title="Certificates" sub="Every step you pass earns a certificate of achievement, and every payout a payout certificate. Each has a QR code anyone can scan to verify." />
       {!data ? <Spinner /> : !list.length ? (
         <div className="card flex flex-col items-center gap-3 p-12 text-center">
           <Award size={36} className="text-brand-500" />
           <div className="text-[18px] font-black">No certificates yet</div>
-          <p className="max-w-md text-[14px] text-ink-3">Pass Phase 1, get funded or get paid and your certificate appears here, ready to download and share.</p>
-          <div className="mt-4 w-full max-w-xl opacity-80"><Certificate cert={{ code: 'CERTSAMPLE', kind: 'payout', amount: 842600, createdAt: Date.now(), meta: { market: 'crypto' } }} name={name || 'Your name'} /></div>
-          <span className="text-[12px] text-ink-4">Preview of a payout certificate</span>
+          <p className="max-w-md text-[14px] text-ink-3">Pass a step of your challenge (Phase 1, Phase 2 or the 1 Step) or get paid and your certificate appears here, ready to download and share.</p>
+          <div className="mt-4 w-full max-w-xl opacity-80"><Certificate cert={{ code: 'CERTSAMPLE', kind: 'phase', amount: 1000000, createdAt: Date.now(), meta: { market: 'forex', model: 'two-step', step: 'phase1' } }} name={name || 'Your name'} /></div>
+          <span className="text-[12px] text-ink-4">Preview of a certificate of achievement</span>
         </div>
       ) : (
         <Stagger className="grid gap-5 lg:grid-cols-2">

@@ -12,12 +12,12 @@ export const PAYOUTS = [
   { name: 'Chinedu O.', country: 'NG', city: 'Lagos', amount: 428050, plan: '2 Step · ₦5M', date: 'Nov 11', market: 'XAUUSD' },
   { name: 'Amara K.', country: 'NG', city: 'Enugu', amount: 191200, plan: '1 Step · ₦2.5M', date: 'Nov 11', market: 'BTCUSD' },
   { name: 'Tunde A.', country: 'NG', city: 'Ibadan', amount: 841260, plan: '2 Step · ₦10M', date: 'Nov 10', market: 'EURUSD' },
-  { name: 'Kwame B.', country: 'GH', city: 'Accra', amount: 265025, plan: 'Instant · ₦2.5M', date: 'Nov 10', market: 'ETHUSD' },
+  { name: 'Kwame B.', country: 'GH', city: 'Accra', amount: 265025, plan: '1 Step · ₦2.5M', date: 'Nov 10', market: 'ETHUSD' },
   { name: 'Halima S.', country: 'NG', city: 'Abuja', amount: 512000, plan: '1 Step · ₦5M', date: 'Nov 9', market: 'GBPJPY' },
   { name: 'Emeka N.', country: 'NG', city: 'Port Harcourt', amount: 330540, plan: '2 Step · ₦5M', date: 'Nov 9', market: 'SOLUSD' },
   { name: 'Ifeoma E.', country: 'NG', city: 'Lagos', amount: 1294000, plan: '2 Step · ₦10M', date: 'Nov 8', market: 'XAUUSD' },
   { name: 'Wanjiru M.', country: 'KE', city: 'Nairobi', amount: 221080, plan: '1 Step · ₦2.5M', date: 'Nov 8', market: 'BTCUSD' },
-  { name: 'Yusuf D.', country: 'NG', city: 'Kano', amount: 98015, plan: 'Instant · ₦1M', date: 'Nov 7', market: 'USDJPY' },
+  { name: 'Yusuf D.', country: 'NG', city: 'Kano', amount: 98015, plan: '2 Step · ₦1M', date: 'Nov 7', market: 'USDJPY' },
   { name: 'Bisola F.', country: 'NG', city: 'Abeokuta', amount: 607500, plan: '2 Step · ₦10M', date: 'Nov 7', market: 'NAS100' },
 ]
 
@@ -25,7 +25,7 @@ export const TESTIMONIALS = [
   { name: 'Chinedu O.', role: 'Funded · 2 Step ₦10M', country: 'NG', quote: 'The dashboard shows exactly how far I am from the drawdown floor before I place a trade. That alone kept me in the game through phase 2.' },
   { name: 'Halima S.', role: 'Funded · 1 Step ₦5M', country: 'NG', quote: 'Rules are written in plain English. No surprise clauses when I asked for my payout, it hit my GTBank the same day.' },
   { name: 'Emeka N.', role: 'Funded · 2 Step ₦5M', country: 'NG', quote: 'I trade BTC and gold side by side on one account. Spreads were tight and execution felt like a live broker.' },
-  { name: 'Kwame B.', role: 'Instant · ₦2.5M', country: 'GH', quote: 'Instant made sense for me as a consistent trader. Seven days in, I had my first split.' },
+  { name: 'Kwame B.', role: '1 Step · ₦2.5M', country: 'GH', quote: 'One target and I was funded. I shared my certificate the same day, and my first split came right on schedule.' },
   { name: 'Tunde A.', role: 'Funded · 2 Step ₦10M', country: 'NG', quote: 'Paying the fee in USDT took two minutes and my MT5 login came straight after. Support on WhatsApp actually answers, even on Sunday.' },
   { name: 'Bisola F.', role: 'Funded · 1 Step ₦2.5M', country: 'NG', quote: 'Clean platform, clear objectives and a certificate I could actually share. Feels like a serious firm.' },
 ]
@@ -64,7 +64,7 @@ export const ACCOUNTS = [
   { id: 'CF219904', market: 'crypto', plan: '1 Step', phase: 'Evaluation', size: 2500000, status: 'active', platform: 'Hyperliquid', series: equitySeries(2500000, 21, 0.0029, 0.01, 3), target: 10, daily: 4, maxLoss: 7, split: 80, created: 'Oct 21, 2026' },
   { id: 'CF201772', market: 'forex', plan: '2 Step', phase: 'Phase 2', size: 1000000, status: 'active', platform: 'MT5', series: equitySeries(1000000, 16, 0.0016, 0.007, 5), target: 5, daily: 5, maxLoss: 10, split: 80, created: 'Oct 27, 2026' },
   { id: 'CF226015', market: 'crypto', plan: '2 Step', phase: 'Phase 1', size: 5000000, status: 'active', platform: 'Hyperliquid', series: equitySeries(5000000, 9, 0.0041, 0.012, 21), target: 8, daily: 5, maxLoss: 10, split: 80, created: 'Nov 4, 2026' },
-  { id: 'CF188120', market: 'crypto', plan: 'Instant', phase: 'Breached', size: 500000, status: 'breached', platform: 'Hyperliquid', series: equitySeries(500000, 12, -0.006, 0.012, 9), target: null, daily: 3, maxLoss: 6, split: 70, created: 'Aug 2, 2026' },
+  { id: 'CF188120', market: 'crypto', plan: '1 Step', phase: 'Breached', size: 500000, status: 'breached', platform: 'Hyperliquid', series: equitySeries(500000, 12, -0.006, 0.012, 9), target: null, daily: 3, maxLoss: 6, split: 70, created: 'Aug 2, 2026' },
 ]
 
 export const WITHDRAWALS = [
@@ -91,7 +91,7 @@ export const NOTIFICATIONS = [
 export const REFERRALS = [
   { user: 'ad***@gmail.com', plan: '2 Step ₦5M', commission: 12900, date: 'Nov 10', status: 'Approved' },
   { user: 'ke***@yahoo.com', plan: '1 Step ₦2.5M', commission: 8400, date: 'Nov 7', status: 'Approved' },
-  { user: 'fo***@gmail.com', plan: 'Instant ₦1M', commission: 9500, date: 'Nov 3', status: 'Pending' },
+  { user: 'fo***@gmail.com', plan: '1 Step ₦1M', commission: 9500, date: 'Nov 3', status: 'Pending' },
   { user: 'ol***@proton.me', plan: '2 Step ₦10M', commission: 23900, date: 'Oct 29', status: 'Approved' },
 ]
 

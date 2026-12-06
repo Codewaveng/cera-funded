@@ -172,7 +172,7 @@ r.put('/affiliates/:id', h(async (req, res) => {
 }))
 
 /* ---------- Add an account for a trader (no payment), and approve managers' requests ---------- */
-const GrantIn = z.object({ email: z.string().email(), market: z.enum(['forex', 'crypto']).default('forex'), model: z.enum(['two-step', 'one-step', 'instant']), size: z.number().int(), phase: z.enum(['phase1', 'phase2', 'funded']).optional(), note: z.string().max(500).optional() })
+const GrantIn = z.object({ email: z.string().email(), market: z.enum(['forex', 'crypto']).default('forex'), model: z.enum(['two-step', 'one-step']), size: z.number().int(), phase: z.enum(['phase1', 'phase2', 'funded']).optional(), note: z.string().max(500).optional() })
 r.post('/accounts/grant', h(async (req, res) => {
   const d = parse(GrantIn, req.body)
   if (!SIZES.includes(d.size)) throw bad('Pick one of the account sizes')
@@ -261,8 +261,9 @@ const ModelIn = z.object({
   prices: z.record(z.string(), z.number().int().min(1).max(100_000_000)),
 })
 r.put('/plans', h(async (req, res) => {
-  const d = parse(z.object({ sizes: z.array(z.number().int().min(1000).max(1_000_000_000)).min(1).max(20), models: z.object({ 'two-step': ModelIn, 'one-step': ModelIn, instant: ModelIn }) }), req.body)
-  const need = { 'two-step': 2, 'one-step': 1, instant: 0 }
+  const d = parse(z.object({ sizes: z.array(z.number().int().min(1000).max(1_000_000_000)).min(1).max(20), models: z.object({ 'two-step': ModelIn, 'one-step': ModelIn, instant: ModelIn.optional() }) }), req.body)
+  const need = { 'two-step': 2, 'one-step': 1 }
+  if (!d.models.instant) d.models.instant = catalogView().models.instant // Instant is off sale; keep its stored values for old accounts
   for (const [k, n] of Object.entries(need)) {
     if (d.models[k].targets.length !== n) throw bad(`${d.models[k].name} needs ${n === 2 ? 'two profit targets (phase 1 and phase 2)' : n === 1 ? 'one profit target' : 'no profit target'}`)
     for (const s of d.sizes) if (!(d.models[k].prices[s] > 0)) throw bad(`Set a price for ${d.models[k].name} at ₦${s.toLocaleString('en-NG')}`)

@@ -7,7 +7,7 @@ export const FAQ = {
     ['Why are accounts in naira?', 'Because our traders earn and spend in naira. Your balance, profit target, drawdown and payouts are all in ₦, so there are no exchange rate surprises when you withdraw.'],
   ],
   Challenges: [
-    ['What is the difference between 1 Step, 2 Step and Instant?', '2 Step has two targets (10%, then 8%) and the lowest fee. 1 Step is a single 10% target. Instant has no target at all: you are funded from day one. All three use the same single rule, a 20% trailing drawdown.'],
+    ['What is the difference between 1 Step and 2 Step?', '2 Step has two targets (10%, then 8%) and the lowest fee. 1 Step is a single 10% target, so you get funded faster. Both use the same single rule, a 20% trailing drawdown, and you get a certificate of achievement for every step you pass.'],
     ['What is the 20% trailing drawdown?', 'Your account closes if equity touches a floor. The floor starts at 80% of your starting balance and follows your highest equity upwards, always 20% of the starting balance below it. It includes floating profit and loss, only ever moves up, and never stops.'],
     ['Is there a daily loss limit?', 'No. There is no daily loss limit, no minimum trading days, no time limit, no consistency rule and no inactivity rule.'],
     ['Can I hold trades overnight and over weekends?', 'Yes, on every plan. Forex closes at the weekend; crypto on MT5 trades 24/7.'],

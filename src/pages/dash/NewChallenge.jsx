@@ -12,7 +12,7 @@ import { Coin, Pair } from '../../components/Icons'
 import { get, post } from '../../lib/api'
 import { useAuth, useApi } from '../../lib/auth'
 
-const PLAN_ORDER = ['two-step', 'one-step', 'instant']
+const PLAN_ORDER = ['two-step', 'one-step'] // Instant is no longer sold
 
 function Steps({ step }) {
   return (
@@ -204,7 +204,7 @@ export default function NewChallenge() {
   const market = 'forex' // every new challenge runs on MetaTrader 5
   const PLANS = MARKET_PLANS[market]
   const PLATFORMS = MARKET_INFO[market].platforms
-  const [plan, setPlan] = useState(PLANS[params.get('plan')] ? params.get('plan') : 'two-step')
+  const [plan, setPlan] = useState(PLAN_ORDER.includes(params.get('plan')) ? params.get('plan') : 'two-step')
   const [size, setSize] = useState(SIZES.includes(+params.get('size')) || +params.get('size') === TEST_SIZE ? +params.get('size') : SIZES.includes(1000000) ? 1000000 : SIZES[Math.floor(SIZES.length / 2)])
   const platform = PLATFORMS[0] // MT5
   const [code, setCode] = useState('CERA20')
@@ -302,7 +302,7 @@ export default function NewChallenge() {
                 </div>
               </Panel>
               <Panel title="2. Challenge type">
-                <div className="grid gap-3 sm:grid-cols-3">
+                <div className="grid gap-3 sm:grid-cols-2">
                   {PLAN_ORDER.map((k) => (
                     <button key={k} onClick={() => setPlan(k)} className={`rounded-2xl border p-4 text-left transition ${plan === k ? 'border-brand-500 bg-brand-50 ring-4 ring-brand-500/10' : 'border-line hover:border-ink/20'}`}>
                       <div className="flex items-center justify-between"><span className="font-semibold">{PLANS[k].name}</span>{plan === k && <span className="grid h-5 w-5 place-items-center rounded-full bg-brand-500 text-white"><Check size={12} strokeWidth={3} /></span>}</div>

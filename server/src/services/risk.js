@@ -97,6 +97,7 @@ export async function evaluate(acctId, { equity, balance, hasOpen = false, close
 async function advancePhase(a, now) {
   const user = await User.findById(a.user)
   const from = a.phase
+  const passedTarget = a.rules?.target ?? null // the target just hit, before the rules switch to the next phase
   const next = a.model === 'two-step' && from === 'phase1' ? 'phase2' : 'funded'
   a.phase = next
   a.rules = rulesFor(a.market, a.model, next)
@@ -107,8 +108,12 @@ async function advancePhase(a, now) {
   if (next === 'funded') a.fundedAt = now
   // Forex: a new phase needs fresh MT5 credentials
   if (a.market === 'forex') { a.status = 'awaiting_link'; a.mt5 = { fxRate: a.mt5?.fxRate } }
+  // Certificate of achievement for the step just passed (one per account and step, even if a sync repeats)
   const kind = next === 'funded' ? 'funded' : 'phase'
-  await Certificate.create({ code: certCode(), user: a.user, account: a._id, kind, title: next === 'funded' ? 'Funded Trader' : 'Phase 1 Passed', amount: a.size, displayName: displayName(user), meta: { model: a.model, market: a.market } })
-  await notify(a.user, 'phase', next === 'funded' ? `${a.code} is funded` : `${a.code} passed Phase 1`, next === 'funded' ? 'Congratulations, you are a Cera Funded trader. Your first payout opens 14 days from now once you are 10% in profit.' : `Phase 2 starts now with a ${Math.round((a.rules.target || 0.08) * 100)}% target.`)
+  const step = a.model === 'one-step' ? 'one-step' : from // 'phase1' | 'phase2' | 'one-step'
+  const title = { phase1: 'Phase 1 Passed', phase2: 'Phase 2 Passed · Funded Trader', 'one-step': '1 Step Passed · Funded Trader' }[step] || (next === 'funded' ? 'Funded Trader' : 'Phase Passed')
+  let cert = await Certificate.findOne({ account: a._id, 'meta.step': step }).select('code').lean()
+  if (!cert) cert = await Certificate.create({ code: certCode(), user: a.user, account: a._id, kind, title, amount: a.size, displayName: displayName(user), meta: { model: a.model, market: a.market, step, accountCode: a.code, target: passedTarget } })
+  await notify(a.user, 'phase', next === 'funded' ? `${a.code} is funded` : `${a.code} passed Phase 1`, `${next === 'funded' ? 'Congratulations, you are a Cera Funded trader. Your first payout opens 14 days from now once you are 10% in profit.' : `Phase 2 starts now with a ${Math.round((a.rules.target || 0.08) * 100)}% target.`} Your certificate of achievement (${cert.code}) is in Certificates.`)
   return next === 'funded' ? 'funded' : 'phase2'
 }

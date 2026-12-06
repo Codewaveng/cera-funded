@@ -9,20 +9,21 @@ import FaqList from '../components/FaqList'
 import { FAQ } from '../data/faq'
 import { MARKET_PLANS, SIZES, fmtSize, fmtMoney } from '../data/plans'
 
-const ORDER = ['two-step', 'one-step', 'instant']
+const ORDER = ['two-step', 'one-step']
 const COMPARE = [
-  ['Platform', 'MT5', 'MT5', 'MT5'],
-  ['Evaluation phases', '2', '1', 'None'],
-  ['Profit target', '10% then 8%', '10%', 'None'],
-  ['Drawdown', '20% trailing', '20% trailing', '20% trailing'],
-  ['Daily loss limit', false, false, false],
-  ['Minimum trading days', false, false, false],
-  ['Time limit', false, false, false],
-  ['Profit split', '80 to 90%', '80 to 90%', '80 to 90%'],
-  ['First payout', 'Day 14 + 10%', 'Day 14 + 10%', 'Day 14 + 10%'],
-  ['News trading', true, true, true],
-  ['Scalping & EAs', true, true, true],
-  ['Weekend holding', true, true, true],
+  ['Platform', 'MT5', 'MT5'],
+  ['Evaluation phases', '2', '1'],
+  ['Profit target', '10% then 8%', '10%'],
+  ['Drawdown', '20% trailing', '20% trailing'],
+  ['Daily loss limit', false, false],
+  ['Minimum trading days', false, false],
+  ['Time limit', false, false],
+  ['Profit split', '80 to 90%', '80 to 90%'],
+  ['First payout', 'Day 14 + 10%', 'Day 14 + 10%'],
+  ['News trading', true, true],
+  ['Scalping & EAs', true, true],
+  ['Weekend holding', true, true],
+  ['Certificate for every step passed', true, true],
 ]
 
 const Cell = ({ v }) => (v === true ? <Check size={18} className="mx-auto text-brand-500" /> : v === false ? <Minus size={18} className="mx-auto text-ink-4" /> : <span>{v}</span>)

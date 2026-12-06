@@ -240,10 +240,10 @@ function Payments() {
 }
 
 /* ---------- Add accounts (no payment), and managers' requests ---------- */
-const MODELS = [['instant', 'Instant'], ['one-step', '1 Step'], ['two-step', '2 Step']]
-const PHASES = [['', 'Normal start (phase 1, or funded for Instant)'], ['phase1', 'Phase 1'], ['phase2', 'Phase 2'], ['funded', 'Funded']]
+const MODELS = [['two-step', '2 Step'], ['one-step', '1 Step']]
+const PHASES = [['', 'Normal start (phase 1)'], ['phase1', 'Phase 1'], ['phase2', 'Phase 2'], ['funded', 'Funded']]
 function Grants() {
-  const [f, setF] = useState({ email: '', model: 'instant', size: String(SIZES[1]), phase: 'funded', note: '' })
+  const [f, setF] = useState({ email: '', model: 'two-step', size: String(SIZES[1]), phase: 'funded', note: '' })
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState(null)
   const [status, setStatus] = useState('pending')
@@ -482,7 +482,7 @@ function AddDemos({ onDone }) {
 }
 
 /* ---------- Plans: sizes, prices and details on sale ---------- */
-const MODEL_KEYS = ['two-step', 'one-step', 'instant']
+const MODEL_KEYS = ['two-step', 'one-step']
 function Plans() {
   const s = useLoad('/admin/plans')
   const [c, setC] = useState(null)
@@ -535,10 +535,10 @@ function Plans() {
           <span className="text-[12px] text-ink-4">A new size needs Exness demos with that balance in the MT5 pool before it can be sold.</span>
         </div>
       </Panel>
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid gap-4 lg:grid-cols-2">
         {MODEL_KEYS.map((k) => {
           const m = c.models[k]
-          const nT = { 'two-step': 2, 'one-step': 1, instant: 0 }[k]
+          const nT = { 'two-step': 2, 'one-step': 1 }[k]
           return (
             <Panel key={k} title={m.name || k}>
               <div className="space-y-3 text-[13px]">

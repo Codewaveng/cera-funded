@@ -63,7 +63,7 @@ r.delete('/affiliates/:id', h(async (req, res) => {
 
 // Ask for an account for a trader or affiliate. Nothing is created until the admin approves it.
 r.post('/grants', h(async (req, res) => {
-  const d = parse(z.object({ email: z.string().email(), model: z.enum(['two-step', 'one-step', 'instant']), size: z.number().int(), phase: z.enum(['phase1', 'phase2', 'funded']).optional(), note: z.string().max(500).optional() }), req.body)
+  const d = parse(z.object({ email: z.string().email(), model: z.enum(['two-step', 'one-step']), size: z.number().int(), phase: z.enum(['phase1', 'phase2', 'funded']).optional(), note: z.string().max(500).optional() }), req.body)
   if (!SIZES.includes(d.size)) throw bad('Pick one of the account sizes')
   const u = await byEmail(d.email)
   if (await AccountGrant.countDocuments({ requestedBy: req.user._id, status: 'pending' }) >= 20) throw bad('You have 20 requests waiting. Ask the admin to review them first.')

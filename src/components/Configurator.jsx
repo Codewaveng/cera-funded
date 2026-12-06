@@ -36,7 +36,7 @@ export default function Configurator() {
         {/* model */}
         <div className="card-dark p-5">
           <div className="mb-3 flex items-center gap-2 text-[13px] font-bold uppercase tracking-[0.12em] text-dim"><Layers size={14} />Model</div>
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2">
             {PLAN_ORDER.map((k) => {
               const m = plans[k]
               const on = model === k
