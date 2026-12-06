@@ -24,7 +24,7 @@ import Logo from '../../components/Logo'
 
 const GROUPS = [
   [null, [['/dashboard', 'Trader Desk', LayoutGrid, true], ['/dashboard/accounts', 'Accounts', Layers], ['/dashboard/new-challenge', 'Buy challenge', PlusCircle]]],
-  ['Trade', [['/dashboard/terminal', 'Terminal', CandlestickChart, false, 'HL'], ['/dashboard/journal', 'Trade journal', NotebookPen], ['/dashboard/calendar', 'Economic calendar', CalendarDays]]],
+  ['Trade', [['/dashboard/journal', 'Trade journal', NotebookPen], ['/dashboard/calendar', 'Economic calendar', CalendarDays]]],
   ['Earn', [['/dashboard/payouts', 'Payouts', Wallet], ['/dashboard/affiliate', 'Affiliate', Users], ['/leaderboard', 'Leaderboard', Trophy]]],
   ['Account', [['/dashboard/certificates', 'Certificates', Award], ['/dashboard/kyc', 'Verification', ShieldCheck], ['/dashboard/notifications', 'Notifications', Bell], ['/dashboard/support', 'Support', LifeBuoy], ['/dashboard/settings', 'Settings', Settings]]],
 ]

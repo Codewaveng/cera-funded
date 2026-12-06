@@ -13,7 +13,7 @@ const CORE = [
   ['Account failure and bans', 'A drawdown breach closes the account immediately; there are no free resets. Serious violations (below) mean a permanent ban and forfeiture of any pending profits.'],
 ]
 
-const ALLOWED = ['Scalping, including aggressive scalping', 'News trading', 'Expert advisors (EAs)', 'Holding overnight and over weekends', 'Crypto trading 24/7', 'Any normal trading style']
+const ALLOWED = ['Scalping, including aggressive scalping', 'News trading', 'Expert advisors (EAs)', 'Holding overnight and over weekends', 'Any normal trading style']
 const BANNED = ['Multiple identities or multi-accounting (one person, one identity)', 'Account passing or sharing, either way', 'Latency arbitrage or HFT exploitation', 'Intentional extreme gambling: martingale or all-in to pass or blow accounts', 'Exploiting platform errors, price feed gaps or glitches', 'Coordinated abuse across multiple accounts']
 
 export default function Rules() {

@@ -1,7 +1,7 @@
 import { motion } from 'framer-motion'
 import { Check, TrendingUp, ShieldCheck } from 'lucide-react'
 import { Counter } from './motion'
-import { Coin, Pair } from './Icons'
+import { Pair } from './Icons'
 
 const ease = [0.22, 1, 0.36, 1]
 
@@ -106,9 +106,9 @@ export default function HeroArt() {
       <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.8, duration: 0.6 }}
         className="absolute -top-7 left-2 sm:-left-6">
         <div className="card flex items-center gap-3 px-3 py-2 shadow-lift">
-          <span className="flex items-center gap-1.5 text-[12px] font-semibold"><Coin sym="btc" size={18} />BTCUSD <span className="num text-brand-600">+2.41%</span></span>
+          <span className="flex items-center gap-1.5 text-[12px] font-semibold"><Pair flags={['gb', 'us']} size={16} />GBPUSD <span className="num text-brand-600">+0.31%</span></span>
           <span className="h-4 w-px bg-line" />
-          <span className="flex items-center gap-1.5 text-[12px] font-semibold"><Coin sym="eth" size={18} />ETH <span className="num text-brand-600">+1.92%</span></span>
+          <span className="flex items-center gap-1.5 text-[12px] font-semibold"><Pair flags={['us', 'jp']} size={16} />USDJPY <span className="num text-brand-600">+0.18%</span></span>
           <span className="hidden h-4 w-px bg-line sm:block" />
           <span className="hidden items-center gap-1.5 text-[12px] font-semibold sm:flex"><Pair flags={['eu', 'us']} size={16} />EURUSD <span className="num text-brand-600">+0.12%</span></span>
         </div>

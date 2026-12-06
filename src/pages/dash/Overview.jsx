@@ -5,10 +5,11 @@ import { Area, AreaChart, Bar, BarChart, Cell, PolarAngleAxis, PolarGrid, Radar,
 import { Panel } from './DashLayout'
 import { Pill } from '../../components/ui'
 import { Stagger, item, Counter } from '../../components/motion'
-import { Coin, Pair } from '../../components/Icons'
+import { Pair } from '../../components/Icons'
+import { MARKETS } from '../../data/mock'
 import { useApi, useAuth } from '../../lib/auth'
 import { toView } from '../../lib/accounts'
-import { fmtSize, naira } from '../../data/plans'
+import { fmtSize, naira, sizeRange } from '../../data/plans'
 
 export const acctStats = (a) => {
   const last = a.equityNow ?? a.series.at(-1).equity
@@ -142,7 +143,7 @@ export default function Overview() {
         {!loading && !accounts.length ? (
           <div className="card flex flex-col items-center gap-4 p-10 text-center">
             <div className="flex -space-x-2"><img src="/brand/partners/metatrader5-sign.svg" alt="" className="h-10 w-10 rounded-full bg-white p-1.5 ring-2 ring-white" /><img src="/brand/partners/hyperliquid-mark.svg" alt="" className="h-10 w-10 rounded-full bg-night p-1.5 ring-2 ring-white" /></div>
-            <div><div className="text-[18px] font-black">Start your first challenge</div><p className="mt-1 text-[14px] text-ink-3">Forex, gold, indices and crypto on MetaTrader 5, from ₦50K to ₦10M.</p></div>
+            <div><div className="text-[18px] font-black">Start your first challenge</div><p className="mt-1 text-[14px] text-ink-3">Forex on MetaTrader 5, from {sizeRange()}.</p></div>
             <Link to="/dashboard/new-challenge" className="btn btn-md btn-dark font-bold"><PlusCircle size={16} />Buy challenge</Link>
           </div>
         ) : (
@@ -229,18 +230,16 @@ export default function Overview() {
             ))}
           </div>
         </Panel>
-        <Panel title="Most traded globally" action={<span className="flex items-center gap-1.5 text-[12px] text-ink-4"><span className="h-1.5 w-1.5 animate-pulseDot rounded-full bg-brand-500" />Live 24h volume</span>} pad={false}>
+        <Panel title="Popular forex pairs" action={<span className="text-[12px] text-ink-4">Indicative · MT5</span>} pad={false}>
           <div className="divide-y divide-line">
-            {(desk?.global || []).map((m) => (
-              <div key={m.coin} className="flex items-center gap-3 px-5 py-3">
-                <Coin sym={m.coin === 'PAXG' ? 'xau' : m.coin.toLowerCase()} size={28} />
-                <div className="w-28"><div className="text-[14px] font-bold">{m.label}</div><div className="num text-[11.5px] text-ink-4">${m.price >= 1 ? Number(m.price).toLocaleString('en-US', { maximumFractionDigits: 2 }) : Number(m.price).toFixed(4)}</div></div>
-                <div className="flex-1"><div className="h-2 overflow-hidden rounded-full bg-mist"><motion.div className="h-full rounded-full bg-gradient-to-r from-brand-400 to-brand-600" initial={{ width: 0 }} animate={{ width: `${m.share}%` }} transition={{ duration: 1 }} /></div></div>
-                <div className="num w-20 text-right text-[12.5px] text-ink-4">${m.volume24h >= 1e9 ? `${(m.volume24h / 1e9).toFixed(2)}B` : `${(m.volume24h / 1e6).toFixed(0)}M`}</div>
-                <div className={`num w-16 text-right text-[13px] font-bold ${m.change24h >= 0 ? 'text-brand-600' : 'text-red-500'}`}>{m.change24h >= 0 ? '+' : ''}{m.change24h.toFixed(2)}%</div>
+            {MARKETS.forex.slice(0, 7).map(([sym, flags, price, ch]) => (
+              <div key={sym} className="flex items-center gap-3 px-5 py-3">
+                <Pair flags={flags} size={24} />
+                <div className="flex-1"><div className="text-[14px] font-bold">{sym}</div><div className="text-[11.5px] text-ink-4">Forex · 24/5</div></div>
+                <div className="num text-[13.5px] font-medium">{price}</div>
+                <div className={`num w-16 text-right text-[13px] font-bold ${ch >= 0 ? 'text-brand-600' : 'text-red-500'}`}>{ch >= 0 ? '+' : ''}{ch.toFixed(2)}%</div>
               </div>
             ))}
-            {!desk && <div className="px-5 py-10 text-center text-[13px] text-ink-4">Loading markets</div>}
           </div>
         </Panel>
       </div>

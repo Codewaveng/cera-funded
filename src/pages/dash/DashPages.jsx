@@ -10,7 +10,7 @@ import { Coin } from '../../components/Icons'
 import Certificate, { downloadSvgPng, certUrl } from '../../components/Certificate'
 import { useApi, useAuth } from '../../lib/auth'
 import { post, patch, del, upload } from '../../lib/api'
-import { naira } from '../../data/plans'
+import { naira, maxSize } from '../../data/plans'
 
 const errText = (e) => (e?.details ? Object.values(e.details).flat()[0] : e?.message) || 'Something went wrong'
 const Spinner = () => <div className="grid min-h-[30vh] place-items-center"><span className="h-6 w-6 animate-spin rounded-full border-2 border-brand-500 border-t-transparent" /></div>
@@ -208,7 +208,7 @@ export function DashAffiliate() {
   const pro = data.pro
   const active = code || data.code
   const link = `${data.origin}${pro ? path : '/signup'}?ref=${active}`
-  const share = `Trade forex with Cera Funded: naira accounts up to ₦10M, keep up to 90% of the profit. Start here: ${link}`
+  const share = `Trade forex with Cera Funded: naira accounts up to ${maxSize()}, keep up to 90% of the profit. Start here: ${link}`
   const stats = pro
     ? [['Available', naira(data.available)], ['This month', naira(data.thisMonth)], ['Total earned', naira(data.earned)], ['Link clicks', data.clicks.toLocaleString()], ['Sign ups', data.signups.toLocaleString()], ['Buyers', data.buyers.toLocaleString()]]
     : [['Sign ups', data.signups.toLocaleString()], ['Sales', data.salesCount.toLocaleString()], ['Earned', naira(data.earned)], ['Rate', `${data.rate}%`]]

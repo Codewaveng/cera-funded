@@ -30,7 +30,7 @@ export default function Configurator() {
             <span className="block text-[16px] font-bold text-white">MetaTrader 5</span>
             <span className="block text-[12.5px] text-dim">{info.instruments} · desktop, web and mobile</span>
           </span>
-          <span className="ml-auto hidden shrink-0 -space-x-2 sm:flex"><Pair flags={['eu', 'us']} size={26} /><Coin sym="btc" size={28} /></span>
+          <span className="ml-auto hidden shrink-0 -space-x-2 sm:flex"><Pair flags={['eu', 'us']} size={26} /><Pair flags={['gb', 'jp']} size={26} /></span>
         </div>
 
         {/* model */}

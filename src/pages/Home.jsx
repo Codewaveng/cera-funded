@@ -6,12 +6,12 @@ import Configurator from '../components/Configurator'
 import FaqList from '../components/FaqList'
 import { Reveal, Stagger, item, Counter, Marquee } from '../components/motion'
 import { Testimonials } from '../components/sections'
-import { Coin, Pair } from '../components/Icons'
+import { Pair } from '../components/Icons'
 import Flag from '../components/Flag'
 import { Mark } from '../components/Logo'
 import { PAYOUTS, MARKETS } from '../data/mock'
 import { FAQ } from '../data/faq'
-import { naira, FROM_PRICE } from '../data/plans'
+import { naira, FROM_PRICE, sizeRange } from '../data/plans'
 
 const HeroScene = lazy(() => import('../components/HeroScene'))
 const ease = [0.22, 1, 0.36, 1]
@@ -62,7 +62,7 @@ function Hero() {
             ))}
           </h1>
           <motion.p initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, ease, delay: 0.5 }} className="mt-7 max-w-[500px] text-[17px] leading-relaxed text-white/65 sm:text-[18px]">
-            Naira accounts from ₦50K to ₦10M on MetaTrader 5. Forex, gold, indices and crypto. One rule, a 20% trailing drawdown. Keep up to 90% of the profit, paid to your Nigerian bank.
+            Naira accounts from {sizeRange()} on MetaTrader 5. Forex, one rule, a 20% trailing drawdown. Keep up to 90% of the profit, paid to your Nigerian bank.
           </motion.p>
           <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, ease, delay: 0.6 }} className="mt-9 flex flex-col gap-3 sm:flex-row">
             <Link to="/challenges" className="btn btn-lg btn-lime group font-bold">Get funded from {naira(FROM_PRICE)} <ArrowRight size={18} className="transition group-hover:translate-x-0.5" /></Link>
@@ -107,8 +107,7 @@ function PlatformStrip() {
     <img key="mt5" src="/brand/partners/metatrader5.svg" alt="MetaTrader 5" className="h-7 w-auto" />,
     ...MARKETS.forex.slice(0, 5).map(([s, f]) => <span key={s} className="flex items-center gap-2 text-[15px] font-bold text-ink-2"><Pair flags={f} size={22} />{s}</span>),
     <span key="xau" className="text-[15px] font-bold text-ink-2">XAUUSD</span>,
-    <span key="nas" className="text-[15px] font-bold text-ink-2">NAS100</span>,
-    ...[['BTCUSD', 'btc'], ['ETHUSD', 'eth'], ['SOLUSD', 'sol']].map(([s, c]) => <span key={s} className="flex items-center gap-2 text-[15px] font-bold text-ink-2"><Coin sym={c} size={26} />{s}</span>),
+    ...MARKETS.forex.slice(5, 9).map(([s, f]) => <span key={s} className="flex items-center gap-2 text-[15px] font-bold text-ink-2"><Pair flags={f} size={22} />{s}</span>),
   ]
   return (
     <section className="border-b border-line bg-white py-7">
@@ -159,16 +158,16 @@ function CandleArt() {
   )
 }
 
-function CoinOrbit() {
-  const coins = ['btc', 'eth', 'sol', 'xrp', 'doge', 'bnb']
+function FlagOrbit() {
+  const flags = ['us', 'eu', 'gb', 'jp', 'au', 'ca', 'ch', 'nz']
   return (
     <div className="relative mx-auto aspect-square h-full max-h-[220px]">
       <div className="absolute inset-0 rounded-full border border-white/10" />
       <div className="absolute inset-[18%] rounded-full border border-dashed border-white/15" />
       <div className="absolute inset-0 animate-[spin_28s_linear_infinite]">
-        {coins.map((c, i) => {
-          const a = (i / coins.length) * Math.PI * 2
-          return <span key={c} className="absolute" style={{ left: `${50 + Math.cos(a) * 46}%`, top: `${50 + Math.sin(a) * 46}%`, transform: 'translate(-50%,-50%)' }}><Coin sym={c} size={38} className="animate-[spin_28s_linear_infinite_reverse] drop-shadow-[0_8px_20px_rgba(0,0,0,.5)]" /></span>
+        {flags.map((c, i) => {
+          const a = (i / flags.length) * Math.PI * 2
+          return <span key={c} className="absolute" style={{ left: `${50 + Math.cos(a) * 46}%`, top: `${50 + Math.sin(a) * 46}%`, transform: 'translate(-50%,-50%)' }}><span className="block animate-[spin_28s_linear_infinite_reverse] drop-shadow-[0_8px_20px_rgba(0,0,0,.5)]"><Flag cc={c} size={36} /></span></span>
         })}
       </div>
       <div className="absolute inset-[32%] grid place-items-center rounded-full bg-gradient-to-br from-[#0f2a20] to-night shadow-[0_0_60px_rgba(151,252,228,.25)] ring-1 ring-[#97fce4]/40">
@@ -184,7 +183,7 @@ function TwoMarkets() {
       <div className="wrap">
         <div className="mx-auto max-w-3xl text-center">
           <Reveal><Label dark>One platform</Label></Reveal>
-          <Reveal delay={0.05}><Title dark a="Every market." b="One MT5 login." className="mt-4" /></Reveal>
+          <Reveal delay={0.05}><Title dark a="Forex on MT5." b="One login." className="mt-4" /></Reveal>
         </div>
         <div className="mt-14 grid gap-4 lg:grid-cols-2">
           <Reveal className="group relative overflow-hidden rounded-[28px] border border-white/10 bg-gradient-to-br from-night-3 to-night p-7 sm:p-9">
@@ -198,21 +197,21 @@ function TwoMarkets() {
             <div className="my-6 h-[200px]"><CandleArt /></div>
             <div className="flex flex-wrap items-center gap-3">
               <span className="flex items-center rounded-full bg-white px-3 py-1.5"><img src="/brand/partners/metatrader5.svg" alt="MetaTrader 5" className="h-5" /></span>
-              <span className="text-[13px] text-dim">Forex pairs · XAUUSD · NAS100 · 1:100</span>
+              <span className="text-[13px] text-dim">Forex pairs · XAUUSD · 1:100</span>
             </div>
           </Reveal>
           <Reveal delay={0.1} className="group relative overflow-hidden rounded-[28px] border border-[#97fce4]/20 bg-gradient-to-br from-[#082a22] to-night p-7 sm:p-9">
             <div className="flex items-start justify-between">
               <div>
                 <div className="text-[14px] text-dim">Trade</div>
-                <div className="text-[34px] font-black tracking-tight">Crypto <span className="text-[#97fce4]">24/7</span></div>
+                <div className="text-[34px] font-black tracking-tight">Majors <span className="text-[#97fce4]">24/5</span></div>
               </div>
               <Link to="/challenges" aria-label="Challenges on MT5" className="grid h-11 w-11 place-items-center rounded-full bg-white/10 transition group-hover:bg-[#97fce4] group-hover:text-ink"><ArrowRight size={18} /></Link>
             </div>
-            <div className="my-6 grid h-[200px] place-items-center"><CoinOrbit /></div>
+            <div className="my-6 grid h-[200px] place-items-center"><FlagOrbit /></div>
             <div className="flex flex-wrap items-center gap-3">
               <span className="flex items-center rounded-full bg-white px-3 py-1.5"><img src="/brand/partners/metatrader5.svg" alt="MetaTrader 5" className="h-5" /></span>
-              <span className="text-[13px] text-dim">BTC · ETH · SOL · weekends too</span>
+              <span className="text-[13px] text-dim">EURUSD · GBPUSD · USDJPY · 28+ pairs</span>
             </div>
           </Reveal>
         </div>
@@ -311,7 +310,7 @@ function Why() {
               <span className="grid h-14 w-14 place-items-center rounded-2xl bg-white shadow-card"><img src="/brand/partners/metatrader5-sign.svg" alt="" className="h-8 w-8" /></span>
             </div>
             <h3 className="mt-6 text-[22px] font-black tracking-tight">Trade where you already trade</h3>
-            <p className="mt-2 text-[15px] text-ink-3">MetaTrader 5 on desktop, web and mobile. Forex, gold, indices and crypto in one login. No new terminal to learn.</p>
+            <p className="mt-2 text-[15px] text-ink-3">MetaTrader 5 on desktop, web and mobile. Forex and gold in one login. No new terminal to learn.</p>
           </motion.div>
           <motion.div variants={item} className="rounded-[28px] border border-line bg-mist p-8 lg:col-span-2">
             <div className="space-y-2">
@@ -339,7 +338,7 @@ function Why() {
 /* ---------------- Steps ---------------- */
 function Steps() {
   const steps = [
-    [Zap, 'Pick and pay', 'Choose 2 Step or 1 Step and a naira size from ₦50K to ₦10M. Pay in USDT. Your MT5 login lands in minutes.'],
+    [Zap, 'Pick and pay', `Choose 2 Step or 1 Step and a naira size from ${sizeRange()}. Pay in naira or USDT. Your MT5 login lands in minutes.`],
     [Clock3, 'Pass on your clock', 'Hit 10% (1 Step) or 10% then 8% (2 Step) on MT5. One rule: 20% trailing drawdown. No daily limit, no time limit.'],
     [Wallet, 'Get paid', 'First payout 14 days after funding at 10% profit, then every 7 days on demand. 80% split, rising to 90%.'],
   ]
@@ -412,12 +411,12 @@ function Final() {
     <section className="relative overflow-hidden bg-night py-28 text-center text-white sm:py-40">
       <div className="night-grid absolute inset-0 [mask-image:radial-gradient(ellipse_at_center,#000_10%,transparent_65%)]" />
       <div className="absolute left-1/2 top-1/2 h-[500px] w-[900px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-brand-500/25 blur-[140px]" />
-      {[['btc', 'left-[8%] top-[22%]', 64], ['eth', 'right-[10%] top-[18%]', 52], ['xrp', 'left-[16%] bottom-[18%]', 48], ['sol', 'right-[16%] bottom-[22%]', 44]].map(([c, pos, s], i) => (
-        <div key={c} className={`absolute hidden animate-floaty sm:block ${pos}`} style={{ animationDelay: `${-i * 1.5}s` }}><Coin sym={c} size={s} className="drop-shadow-[0_20px_40px_rgba(0,0,0,.6)]" /></div>
+      {[['us', 'left-[8%] top-[22%]', 64], ['eu', 'right-[10%] top-[18%]', 52], ['gb', 'left-[16%] bottom-[18%]', 48], ['jp', 'right-[16%] bottom-[22%]', 44]].map(([c, pos, s], i) => (
+        <div key={c} className={`absolute hidden animate-floaty sm:block ${pos}`} style={{ animationDelay: `${-i * 1.5}s` }}><span className="block drop-shadow-[0_20px_40px_rgba(0,0,0,.6)]"><Flag cc={c} size={s} /></span></div>
       ))}
       <div className="wrap relative">
         <Reveal><h2 className="h-mega">Your move.</h2></Reveal>
-        <Reveal delay={0.1}><p className="mx-auto mt-6 max-w-lg text-[18px] text-white/60">Forex, gold and crypto on MT5. ₦50K to ₦10M. One rule. Paid in naira.</p></Reveal>
+        <Reveal delay={0.1}><p className="mx-auto mt-6 max-w-lg text-[18px] text-white/60">Forex on MT5. {sizeRange()}. One rule. Paid in naira.</p></Reveal>
         <Reveal delay={0.15} className="mt-10 flex flex-col justify-center gap-3 sm:flex-row">
           <Link to="/challenges" className="btn btn-lg btn-lime font-bold">Get funded <ArrowRight size={18} /></Link>
           <Link to="/rules" className="btn btn-lg border border-white/15 text-white hover:bg-white/10">Read the rules</Link>

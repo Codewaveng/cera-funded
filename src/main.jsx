@@ -19,21 +19,44 @@ window.addEventListener('vite:preloadError', (e) => {
   window.location.reload()
 })
 
-// Sizes, prices and plan details the admin set in Admin > Plans. Loaded before the first draw (2.5 s at most;
-// the built-in defaults are used if the server is slow or down).
-async function loadCatalog() {
-  try {
-    const r = await fetch('/api/plans/catalog', { signal: AbortSignal.timeout(2500) })
-    if (r.ok) applyCatalog(await r.json())
-  } catch { /* keep the defaults */ }
+// Sizes, prices and plan details the admin set in Admin > Plans.
+//  1. The last catalogue this browser saw is applied at once (so repeat visitors never see the old defaults).
+//  2. The live one is fetched; the page waits up to 6 s for it before drawing.
+//  3. If it arrives later (slow server wake-up), it is applied and the page redraws with it.
+const CAT_KEY = 'cera-catalog'
+let applied = ''
+function applyJson(json) {
+  if (!json || json === applied) return false
+  try { applyCatalog(JSON.parse(json)); applied = json; return true } catch { return false }
+}
+try { applyJson(localStorage.getItem(CAT_KEY)) } catch { /* storage blocked */ }
+
+async function fetchCatalog() {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const r = await fetch('/api/plans/catalog', { cache: 'no-store', signal: AbortSignal.timeout(20000) })
+      if (r.ok) { const json = JSON.stringify(await r.json()); try { localStorage.setItem(CAT_KEY, json) } catch { /* ignore */ } return json }
+    } catch { /* retry */ }
+    await new Promise((ok) => setTimeout(ok, 1500))
+  }
+  return null
 }
 
-loadCatalog().finally(() => ReactDOM.createRoot(document.getElementById('root')).render(
+let redraw = null
+function Root() {
+  const [version, setVersion] = React.useState(0)
+  React.useEffect(() => { redraw = () => setVersion((v) => v + 1); return () => { redraw = null } }, [])
+  return <App key={version} />
+}
+
+const live = fetchCatalog()
+live.then((json) => { if (applyJson(json) && redraw) redraw() })
+Promise.race([live, new Promise((ok) => setTimeout(ok, 6000))]).finally(() => ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <BrowserRouter>
       <MotionConfig reducedMotion="user">
         <AuthProvider>
-          <App />
+          <Root />
         </AuthProvider>
       </MotionConfig>
     </BrowserRouter>

@@ -34,8 +34,7 @@ export const LEGAL = {
     updated: 'November 13, 2026',
     sections: [
       ['Simulated trading', ['All Cera Funded accounts are simulated. Performance on a simulated account does not guarantee similar results in live markets, where slippage, liquidity and execution differ.']],
-      ['Leveraged products', ['Forex, CFDs and crypto derivatives are complex, leveraged instruments. Most retail traders lose money when trading them with real capital. Only trade with money you can afford to lose.']],
-      ['Crypto volatility', ['Cryptocurrencies can move more than 10% in minutes and trade around the clock, including weekends.']],
+      ['Leveraged products', ['Forex and CFDs are complex, leveraged instruments. Most retail traders lose money when trading them with real capital. Only trade with money you can afford to lose.']],
       ['No advice', ['Nothing on this website is investment, tax or legal advice. Educational content is for information only.']],
     ],
   },

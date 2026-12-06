@@ -7,7 +7,7 @@ import { Reveal, Stagger, item } from '../components/motion'
 import { CtaBand } from '../components/sections'
 import FaqList from '../components/FaqList'
 import { FAQ } from '../data/faq'
-import { MARKET_PLANS, SIZES, fmtSize, fmtMoney } from '../data/plans'
+import { MARKET_PLANS, SIZES, fmtSize, fmtMoney, sizeRange, maxSize } from '../data/plans'
 
 const ORDER = ['two-step', 'one-step']
 const COMPARE = [
@@ -33,7 +33,7 @@ export default function Challenges() {
   const PLAN_ORDER = ORDER
   return (
     <>
-      <PageHero eyebrow="Challenges & pricing" title="One fee. Clear rules. Up to ₦10M." sub="Forex, gold, indices and crypto on MetaTrader 5. Naira accounts from ₦50K to ₦10M. One rule: a 20% trailing drawdown. No daily limit, no time limit." />
+      <PageHero eyebrow="Challenges & pricing" title={`One fee. Clear rules. Up to ${maxSize()}.`} sub={`Forex on MetaTrader 5. Naira accounts from ${sizeRange()}. One rule: a 20% trailing drawdown. No daily limit, no time limit.`} />
       <section className="bg-night py-12 sm:py-16"><div className="wrap"><Reveal><Configurator /></Reveal></div></section>
 
       <section className="bg-mist/60 py-20 sm:py-28">

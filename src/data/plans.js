@@ -1,4 +1,4 @@
-// Challenge catalogue: one platform, MetaTrader 5 (Exness demos): forex, gold, indices and crypto.
+// Challenge catalogue: one platform, MetaTrader 5 (Exness demos): forex.
 // Two models on sale (2 Step, 1 Step), naira-denominated sizes. Instant is no longer sold; its data stays for
 // accounts bought before. Naira-denominated sizes. Prices and rules from the Cera Prop model.
 export const SIZES = [50000, 100000, 200000, 500000, 1000000, 2000000, 5000000, 10000000]
@@ -53,12 +53,15 @@ const forexModels = models('forex')
 const cryptoModels = models('crypto')
 
 export const MARKET_INFO = {
-  forex: { key: 'forex', name: 'MT5', title: 'Forex, gold, indices & crypto', venue: 'MetaTrader 5', platforms: ['MT5'], hours: '24/5, crypto 24/7', instruments: 'Forex pairs, gold, silver, indices and crypto', blurb: 'Trade forex, gold, indices and crypto on MetaTrader 5.' },
+  forex: { key: 'forex', name: 'MT5', title: 'Forex', venue: 'MetaTrader 5', platforms: ['MT5'], hours: '24/5', instruments: 'Forex majors, minors and exotics, plus gold', blurb: 'Trade forex on MetaTrader 5.' },
   // older crypto accounts only (no longer sold)
   crypto: { key: 'crypto', name: 'Crypto', title: 'Crypto', venue: 'Cera terminal', platforms: ['Hyperliquid'], hours: '24/7', instruments: 'Crypto', blurb: 'Older crypto challenge accounts.' },
 }
 
 export const MARKET_PLANS = { forex: forexModels, crypto: cryptoModels }
+// live size range from the admin's plans, e.g. "₦500K to ₦10M" (read at render time, after applyCatalog)
+export const sizeRange = () => `${fmtSize(SIZES[0])} to ${fmtSize(SIZES[SIZES.length - 1])}`
+export const maxSize = () => fmtSize(SIZES[SIZES.length - 1])
 export const PLANS = forexModels
 export const PLAN_ORDER = ['one-step', 'two-step']
 // models that can be bought or given out; 'instant' accounts bought earlier keep working

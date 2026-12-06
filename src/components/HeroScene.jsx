@@ -117,11 +117,11 @@ export default function HeroScene({ compact = false }) {
       <pointLight position={[-4, -2, 3]} intensity={18} color={GREEN} />
       <pointLight position={[3, 3, -2]} intensity={10} color={LIME} />
       <CandleHelix />
-      <Coin src="/brand/coins/btc.svg" position={[-2.7, 1.4, 1.2]} scale={1.05} />
-      <Coin src="/brand/coins/eth.svg" position={[2.8, 1.9, 0.6]} scale={0.85} speed={1.2} />
+      <Coin src="/brand/flags/us.svg" position={[-2.7, 1.4, 1.2]} scale={1.05} />
+      <Coin src="/brand/flags/eu.svg" position={[2.8, 1.9, 0.6]} scale={0.85} speed={1.2} />
       <Coin src="/brand/partners/metatrader5-sign.svg" position={[2.4, -1.6, 1.4]} scale={0.95} speed={0.9} />
       <Coin glyph="₦" position={[-2.2, -1.8, 1.6]} scale={1.15} speed={0.8} />
-      {!compact && <Coin src="/brand/coins/sol.svg" position={[0.3, 2.9, -0.8]} scale={0.7} speed={1.3} />}
+      {!compact && <Coin src="/brand/flags/gb.svg" position={[0.3, 2.9, -0.8]} scale={0.7} speed={1.3} />}
       <Environment resolution={256}>
         <Lightformer form="rect" intensity={3} position={[0, 4, 4]} scale={[8, 2, 1]} color="#ffffff" />
         <Lightformer form="rect" intensity={2.5} position={[-5, 0, 2]} rotation-y={Math.PI / 2} scale={[6, 2, 1]} color={GREEN} />

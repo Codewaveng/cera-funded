@@ -11,8 +11,7 @@ import { Coin, Pair, Metal, MT5, MT5Sign, Logo3P, PayBadges } from './Icons'
 import { Segmented } from './PlanPicker'
 
 const TICK = [
-  ...MARKETS.crypto.slice(0, 5).map(([s, c, p, ch]) => ({ s, p, ch, icon: <Coin sym={c} size={18} /> })),
-  ...MARKETS.forex.slice(0, 5).map(([s, f, p, ch]) => ({ s, p, ch, icon: <Pair flags={f} size={16} /> })),
+  ...MARKETS.forex.slice(0, 10).map(([s, f, p, ch]) => ({ s, p, ch, icon: <Pair flags={f} size={16} /> })),
   ...MARKETS.metals.slice(0, 2).map(([s, l, p, ch]) => ({ s, p, ch, icon: <Metal label={l} size={18} /> })),
 ].sort((a, b) => a.s.localeCompare(b.s))
 
@@ -35,8 +34,6 @@ export function TickerStrip() {
 }
 
 const marketIcon = (m) => {
-  const c = MARKETS.crypto.find((x) => x[0] === m)
-  if (c) return <Coin sym={c[1]} size={16} />
   const f = MARKETS.forex.find((x) => x[0] === m)
   if (f) return <Pair flags={f[1]} size={14} />
   return <Metal label={m === 'XAUUSD' ? 'Gold' : 'Index'} size={16} />
@@ -95,18 +92,18 @@ export function Testimonials() {
   )
 }
 
-/* ---------- Markets: forex + crypto ---------- */
+/* ---------- Markets: forex on MT5 ---------- */
 export function Markets() {
-  const [tab, setTab] = useState('crypto')
-  const rows = tab === 'crypto' ? MARKETS.crypto : tab === 'forex' ? MARKETS.forex : MARKETS.metals
+  const [tab, setTab] = useState('forex')
+  const rows = tab === 'forex' ? MARKETS.forex : MARKETS.metals.filter(([sym]) => /^XA[UG]/.test(sym))
   return (
     <div className="grid items-start gap-10 lg:grid-cols-[1fr_1.25fr]">
       <div>
         <Reveal><span className="eyebrow"><span className="h-1.5 w-1.5 rounded-full bg-brand-500" />Markets</span></Reveal>
-        <Reveal delay={0.05}><h2 className="h-section mt-4">Forex <span className="text-brand-600">and</span> crypto. One account.</h2></Reveal>
-        <Reveal delay={0.1}><p className="lead mt-4">Trade EURUSD at 9am and BTC on Sunday night. 40+ forex pairs, gold, indices and 30+ crypto pairs share one naira balance and one set of rules.</p></Reveal>
+        <Reveal delay={0.05}><h2 className="h-section mt-4">Forex on <span className="text-brand-600">MetaTrader 5</span>.</h2></Reveal>
+        <Reveal delay={0.1}><p className="lead mt-4">Majors, minors and exotics plus gold, all on one naira balance with one set of rules.</p></Reveal>
         <Reveal delay={0.15} className="mt-8 grid grid-cols-3 gap-3">
-          {[['40+', 'Forex pairs', <Pair key="p" flags={['gb', 'jp']} size={22} />], ['30+', 'Crypto pairs', <span key="c" className="flex -space-x-2"><Coin sym="btc" size={22} /><Coin sym="eth" size={22} /><Coin sym="sol" size={22} /></span>], ['24/7', 'Crypto hours', <Clock key="k" size={22} className="text-brand-600" />]].map(([v, l, ic]) => (
+          {[['40+', 'Forex pairs', <Pair key="p" flags={['gb', 'jp']} size={22} />], ['XAU', 'Gold', <Metal key="g" label="Gold" size={22} />], ['24/5', 'Market hours', <Clock key="k" size={22} className="text-brand-600" />]].map(([v, l, ic]) => (
             <div key={l} className="card p-4">
               {ic}
               <div className="num mt-3 text-[22px] font-semibold">{v}</div>
@@ -115,23 +112,23 @@ export function Markets() {
           ))}
         </Reveal>
         <Reveal delay={0.2} className="mt-6 flex flex-wrap items-center gap-2 text-[13px] text-ink-3">
-          {['btc', 'eth', 'sol', 'xrp', 'bnb', 'doge', 'ada', 'ltc', 'link', 'avax', 'dot', 'trx'].map((c) => <Coin key={c} sym={c} size={26} className="transition hover:-translate-y-0.5" />)}
+          {['us', 'eu', 'gb', 'jp', 'au', 'ca', 'ch', 'nz', 'za', 'mx', 'sg', 'no'].map((c) => <Flag key={c} cc={c} size={26} className="transition hover:-translate-y-0.5" />)}
           <span className="ml-1">+ more</span>
         </Reveal>
       </div>
       <Reveal delay={0.1} className="card overflow-hidden">
         <div className="flex items-center justify-between border-b border-line p-3 sm:p-4">
-          <Segmented id="mkt" size="sm" options={[['crypto', 'Crypto'], ['forex', 'Forex'], ['metals', 'Gold & indices']]} value={tab} onChange={setTab} />
+          <Segmented id="mkt" size="sm" options={[['forex', 'Forex'], ['metals', 'Gold & silver']]} value={tab} onChange={setTab} />
           <span className="hidden items-center gap-1.5 text-[12px] text-ink-4 sm:flex"><span className="h-1.5 w-1.5 animate-pulseDot rounded-full bg-brand-500" />Indicative</span>
         </div>
         <AnimatePresence mode="wait">
           <motion.div key={tab} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} className="divide-y divide-line">
             {rows.map(([s, icon, p, ch], i) => (
               <motion.div key={s} initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.03 }} className="flex items-center gap-3 px-4 py-3 hover:bg-mist/60">
-                {tab === 'crypto' ? <Coin sym={icon} size={28} /> : tab === 'forex' ? <Pair flags={icon} size={24} /> : <Metal label={icon} size={28} />}
+                {tab === 'forex' ? <Pair flags={icon} size={24} /> : <Metal label={icon} size={28} />}
                 <div className="flex-1">
                   <div className="text-[14.5px] font-semibold">{s}</div>
-                  <div className="text-[12px] text-ink-4">{tab === 'crypto' ? 'Crypto CFD · 24/7' : tab === 'forex' ? 'Forex · 24/5' : icon}</div>
+                  <div className="text-[12px] text-ink-4">{tab === 'forex' ? 'Forex · 24/5' : icon}</div>
                 </div>
                 <svg width="64" height="22" viewBox="0 0 64 22" className="hidden sm:block">
                   <path d={`M0 ${ch > 0 ? 18 : 6} ${Array.from({ length: 8 }, (_, k) => `L${(k + 1) * 8} ${11 + Math.sin(k * 1.7 + i) * 5 + (ch > 0 ? -k : k) * 0.9}`).join(' ')}`} fill="none" stroke={ch >= 0 ? '#0FB863' : '#EF4444'} strokeWidth="1.6" strokeLinecap="round" />
@@ -216,13 +213,13 @@ export function CtaBand() {
         <div className="relative overflow-hidden rounded-[28px] bg-brand-950 px-6 py-14 text-center text-white sm:px-12 sm:py-20">
           <div className="absolute inset-0 opacity-30 [background-image:radial-gradient(rgba(255,255,255,.18)_1px,transparent_1px)] [background-size:22px_22px]" />
           <div className="absolute -bottom-40 left-1/2 h-80 w-[700px] -translate-x-1/2 rounded-full bg-brand-500/50 blur-[90px]" />
-          <div className="absolute left-6 top-8 hidden animate-floaty sm:block"><Coin sym="btc" size={44} /></div>
-          <div className="absolute bottom-10 right-10 hidden animate-floaty [animation-delay:-2s] sm:block"><Coin sym="eth" size={40} /></div>
+          <div className="absolute left-6 top-8 hidden animate-floaty sm:block"><Flag cc="us" size={44} /></div>
+          <div className="absolute bottom-10 right-10 hidden animate-floaty [animation-delay:-2s] sm:block"><Flag cc="gb" size={40} /></div>
           <div className="absolute right-24 top-10 hidden animate-floaty [animation-delay:-4s] sm:block"><Pair flags={['eu', 'us']} size={32} /></div>
-          <div className="absolute bottom-12 left-20 hidden animate-floaty [animation-delay:-3s] sm:block"><Coin sym="sol" size={34} /></div>
+          <div className="absolute bottom-12 left-20 hidden animate-floaty [animation-delay:-3s] sm:block"><Flag cc="jp" size={34} /></div>
           <div className="relative">
             <h2 className="h-section mx-auto max-w-2xl">Your edge, our capital. Start today.</h2>
-            <p className="mx-auto mt-4 max-w-xl text-[17px] text-white/70">Pick a plan, get your login in minutes, and trade forex, gold, indices and crypto on MT5 with up to ₦10,000,000.</p>
+            <p className="mx-auto mt-4 max-w-xl text-[17px] text-white/70">Pick a plan, get your login in minutes, and trade forex on MT5 with up to ₦10,000,000.</p>
             <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
               <Link to="/challenges" className="btn btn-lg btn-lime">Get funded from {naira(FROM_PRICE)} <ArrowRight size={18} /></Link>
               <Link to="/rules" className="btn btn-lg border border-white/20 text-white hover:bg-white/10">Read the rules</Link>

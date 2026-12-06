@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { Check, ArrowRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { PLANS, PLAN_ORDER, SIZES, fmtSize, naira } from '../data/plans'
-import { Coin, Pair, MT5Sign } from './Icons'
+import { Pair, MT5Sign } from './Icons'
 
 export function Segmented({ options, value, onChange, id, size = 'md', dark = false }) {
   return (
@@ -31,8 +31,7 @@ export default function PlanPicker() {
         <div className="overflow-x-auto"><Segmented id="plan-tab" options={PLAN_ORDER.map((k) => [k, PLANS[k].name])} value={plan} onChange={setPlan} /></div>
         <div className="flex items-center gap-2 text-[13px] text-ink-3">
           <span className="flex -space-x-1.5"><Pair flags={['eu', 'us']} size={20} /></span>
-          <span className="flex -space-x-1.5"><Coin sym="btc" size={20} /><Coin sym="eth" size={20} /><Coin sym="sol" size={20} /></span>
-          <span className="font-medium text-ink-2">Forex + Crypto on every plan</span>
+          <span className="font-medium text-ink-2">Forex on MT5, every plan</span>
         </div>
       </div>
 
@@ -75,7 +74,7 @@ export default function PlanPicker() {
             <div className="mt-2 text-[13px] text-white/50">One time fee{plan !== 'instant' ? ' · refunded with first payout' : ''}</div>
             <p className="mt-5 text-[14.5px] leading-relaxed text-white/75">{p.blurb}</p>
             <ul className="mt-5 space-y-2 text-[14px] text-white/85">
-              <li className="flex items-center gap-2"><Check size={15} className="text-lime" />Forex, gold, indices + 30 crypto pairs</li>
+              <li className="flex items-center gap-2"><Check size={15} className="text-lime" />Forex majors, minors and gold</li>
               <li className="flex items-center gap-2"><Check size={15} className="text-lime" />Payouts to your Nigerian bank in 24h</li>
               <li className="flex items-center gap-2"><Check size={15} className="text-lime" /><span className="flex items-center gap-1.5">Trade on <MT5Sign size={16} white /> MetaTrader 5</span></li>
             </ul>

@@ -35,7 +35,7 @@ function AuthLayout({ title, sub, children, foot }) {
             <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.8, ease, delay: 0.2 }}><Mark size={72} /></motion.div>
             <h2 className="mt-8 max-w-md text-[40px] font-semibold leading-[1.05] tracking-[-0.04em]">Your discipline is the only capital you need.</h2>
             <ul className="mt-8 space-y-3 text-[15px] text-white/75">
-              {['Naira accounts up to ₦10,000,000', 'Forex + crypto on one account', 'Paid to your Nigerian bank in 24h'].map((t, i) => (
+              {['Naira accounts up to ₦10,000,000', 'Forex on MetaTrader 5', 'Paid to your Nigerian bank in 24h'].map((t, i) => (
                 <motion.li key={t} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.4 + i * 0.1 }} className="flex items-center gap-3">
                   <span className="grid h-6 w-6 place-items-center rounded-full bg-lime text-ink"><Check size={14} strokeWidth={3} /></span>{t}
                 </motion.li>

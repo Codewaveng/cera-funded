@@ -21,7 +21,7 @@ export default function Footer() {
         <div>
           <Logo dark />
           <p className="mt-5 max-w-sm text-[15px] leading-relaxed text-white/60">
-            A sharper prop firm for forex and crypto traders. Clear rules, fast payouts, and a dashboard that shows you exactly where you stand.
+            A sharper prop firm for forex traders on MetaTrader 5. Clear rules, fast payouts, and a dashboard that shows you exactly where you stand.
           </p>
           <div className="mt-6 flex gap-2">
             <Social label="X" d="M17.8 3h3.1l-6.8 7.7L22 21h-6.2l-4.9-6.4L5.3 21H2.2l7.2-8.3L1.8 3h6.4l4.4 5.8L17.8 3Zm-1.1 16.2h1.7L7.4 4.7H5.6l11.1 14.5Z" />
