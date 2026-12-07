@@ -2,7 +2,6 @@
 // number of uses and an end date, and one code can be shown in the site banner. Uses count when an order is paid.
 import { randomBytes } from 'node:crypto'
 import { PromoCode } from '../models/index.js'
-import { TEST_SIZE } from './plans.js'
 
 export const cleanCode = (c) => String(c || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 24)
 export const generateCode = (prefix = 'CERA') => `${cleanCode(prefix).slice(0, 10) || 'CERA'}${randomBytes(3).toString('hex').toUpperCase()}`
@@ -16,11 +15,10 @@ function check(p, now = new Date()) {
   return null
 }
 
-/** The discount for a code at checkout: { rate (0-1), code } or { rate: 0, reason }. The test account never takes codes. */
+/** The discount for a code at checkout: { rate (0-1), code } or { rate: 0, reason }. */
 export async function promoFor(code, size) {
   const c = cleanCode(code)
   if (!c) return { rate: 0 }
-  if (size === TEST_SIZE) return { rate: 0, reason: 'Codes don\'t apply to the test account.' }
   const p = await PromoCode.findOne({ code: c }).lean()
   const reason = check(p)
   return reason ? { rate: 0, reason } : { rate: p.percent / 100, code: p.code, percent: p.percent }

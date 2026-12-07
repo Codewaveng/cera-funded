@@ -722,7 +722,7 @@ function Discounts() {
           <label className="flex items-center gap-2"><input type="checkbox" checked={f.banner} onChange={(e) => setF({ ...f, banner: e.target.checked })} className="accent-brand-500" />Show this code in the site banner</label>
           <button disabled={busy} className="btn btn-md btn-primary w-full font-bold">{busy ? 'Creating…' : f.code.trim() ? `Create ${f.code}` : 'Generate a code'}</button>
           {msg && <div className={`rounded-lg px-3 py-2 ${msg.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-700'}`}>{msg.t}</div>}
-          <p className="text-[12px] text-ink-4">Codes take the % off the challenge fee at checkout (not the ₦100 test account). A use counts when the order is paid. Only one code can be in the banner; it shows across the site and is filled in at checkout.</p>
+          <p className="text-[12px] text-ink-4">Codes take the % off the challenge fee at checkout. A use counts when the order is paid. Only one code can be in the banner; it shows across the site and is filled in at checkout.</p>
         </form>
       </Panel>
       <Panel title={`Discount codes (${l.data?.promos?.length ?? '…'})`} pad={false}>

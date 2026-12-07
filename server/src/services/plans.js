@@ -1,8 +1,8 @@
 // Single source of truth for prices: the front end catalogue in src/data/plans.js.
 // Numeric rules used by the risk engine live here.
-import { MARKET_PLANS, MARKET_INFO, SIZES, TEST_SIZE, TEST_STOCK, priceOf, applyCatalog, DEFAULT_DETAILS, DEFAULT_SIZES, DEFAULT_PRICES } from '../../../src/data/plans.js'
+import { MARKET_PLANS, MARKET_INFO, SIZES, priceOf, applyCatalog, DEFAULT_DETAILS, DEFAULT_SIZES, DEFAULT_PRICES } from '../../../src/data/plans.js'
 
-export { MARKET_PLANS, MARKET_INFO, SIZES, TEST_SIZE, TEST_STOCK, DEFAULT_DETAILS }
+export { MARKET_PLANS, MARKET_INFO, SIZES, DEFAULT_DETAILS }
 
 // Cera Prop model: one main rule on every account (evaluation and funded), a 20% pure trailing drawdown on
 // equity. No daily loss limit, no minimum days, no consistency rule, no time limit.
@@ -59,9 +59,9 @@ export const MAX_ALLOCATION = 10_000_000
 // promo = { rate, code } from services/promos.js promoFor() (discount codes live in the database)
 export function quote({ market, model, size }, promo = null) {
   const plan = MARKET_PLANS[market]?.[model]
-  if (!plan || !(SIZES.includes(size) || (size === TEST_SIZE && market === 'forex'))) return null
+  if (!plan || !SIZES.includes(size)) return null
   const listPrice = priceOf(plan, size)
-  const rate = size === TEST_SIZE ? 0 : promo?.rate || 0
+  const rate = promo?.rate || 0
   const discount = Math.round(listPrice * rate)
   return { listPrice, discount, total: listPrice - discount, promoCode: rate ? promo.code : undefined, plan }
 }

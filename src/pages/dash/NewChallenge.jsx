@@ -7,7 +7,7 @@ import QRCode from 'qrcode'
 import { DashTitle, Panel } from './DashLayout'
 import { Segmented } from '../../components/PlanPicker'
 import { Field } from '../../components/ui'
-import { MARKET_PLANS, MARKET_INFO, SIZES, TEST_SIZE, priceOf, fmtSize, fmtMoney, promoBanner } from '../../data/plans'
+import { MARKET_PLANS, MARKET_INFO, SIZES, priceOf, fmtSize, fmtMoney, promoBanner } from '../../data/plans'
 import { Coin, Pair } from '../../components/Icons'
 import { get, post } from '../../lib/api'
 import { useAuth, useApi } from '../../lib/auth'
@@ -205,7 +205,7 @@ export default function NewChallenge() {
   const PLANS = MARKET_PLANS[market]
   const PLATFORMS = MARKET_INFO[market].platforms
   const [plan, setPlan] = useState(PLAN_ORDER.includes(params.get('plan')) ? params.get('plan') : 'two-step')
-  const [size, setSize] = useState(SIZES.includes(+params.get('size')) || +params.get('size') === TEST_SIZE ? +params.get('size') : SIZES.includes(1000000) ? 1000000 : SIZES[Math.floor(SIZES.length / 2)])
+  const [size, setSize] = useState(SIZES.includes(+params.get('size')) ? +params.get('size') : SIZES.includes(1000000) ? 1000000 : SIZES[Math.floor(SIZES.length / 2)])
   const platform = PLATFORMS[0] // MT5
   // discount code: prefilled from ?code= or the site banner, checked with the server
   const [code, setCode] = useState(() => (params.get('code') || promoBanner()?.code || '').toUpperCase())
@@ -224,7 +224,7 @@ export default function NewChallenge() {
   const [payErr, setPayErr] = useState('')
   const [created, setCreated] = useState(null)
   const isAdmin = user?.role === 'admin'
-  const sizeList = isAdmin ? [TEST_SIZE, ...SIZES] : SIZES
+  const sizeList = SIZES
   // a non-admin who lands on ?size=100 (or a size the admin removed) gets the first size on sale
   useEffect(() => { if (user && !sizeList.includes(size)) setSize(SIZES.includes(1000000) ? 1000000 : SIZES[0]) }, [user, isAdmin]) // eslint-disable-line react-hooks/exhaustive-deps
   // Forex sizes need a free Exness demo; sizes at 0 are sold out. Refreshes every 30 s.
@@ -285,7 +285,7 @@ export default function NewChallenge() {
   }
   const p = PLANS[plan]
   const price = priceOf(p, size)
-  const rate = size !== TEST_SIZE && applied ? promo.percent / 100 : 0 // the server checks the code again at checkout
+  const rate = applied ? promo.percent / 100 : 0 // the server checks the code again at checkout
   const discount = applied ? Math.round(price * rate) : 0
   const total = price - discount
 
@@ -325,12 +325,12 @@ export default function NewChallenge() {
                 </div>
               </Panel>
               <Panel title="3. Account size">
-                {/* the sizes and prices set in Admin > Plans; the ₦100 test account is for admins only */}
+                {/* the sizes and prices set in Admin > Plans */}
                 <div className={`grid grid-cols-3 gap-2 ${sizeList.length > 5 ? 'md:grid-cols-6' : sizeList.length === 4 ? 'md:grid-cols-4' : 'md:grid-cols-5'}`}>
                   {sizeList.map((s) => (
                     <button key={s} disabled={soldOut(s)} onClick={() => setSize(s)} className={`rounded-xl border py-3 text-center transition disabled:cursor-not-allowed disabled:opacity-60 ${s === size && !soldOut(s) ? 'border-brand-500 bg-brand-50 text-brand-700 ring-4 ring-brand-500/10' : 'border-line hover:border-ink/20'}`}>
-                      <div className="num font-semibold">{s === TEST_SIZE ? 'Test ₦100' : fmtSize(s)}</div>
-                      <div className="num text-[12.5px] text-ink-3">{free ? 'Free' : s === TEST_SIZE ? `${av?.forex?.[s] ?? ''} left` : fmtMoney(priceOf(p, s))}</div>
+                      <div className="num font-semibold">{fmtSize(s)}</div>
+                      <div className="num text-[12.5px] text-ink-3">{free ? 'Free' : fmtMoney(priceOf(p, s))}</div>
                       {soldOut(s) && <div className="mt-1 inline-block rounded-full bg-mist px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-wide text-ink-4">Sold out</div>}
                     </button>
                   ))}
@@ -418,7 +418,7 @@ export default function NewChallenge() {
                   <div className="relative flex-1"><Tag size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-4" /><input value={code} onChange={(e) => { setCode(e.target.value.toUpperCase()); setPromo(null) }} onKeyDown={(e) => e.key === 'Enter' && applyCode()} className="input h-10 pl-9 text-[14px] uppercase" placeholder="Discount code" /></div>
                   <button disabled={checking} onClick={() => applyCode()} className="btn btn-sm btn-ghost h-10">{checking ? '…' : 'Apply'}</button>
                 </div>
-                {promo && (promo.valid ? (size === TEST_SIZE ? <div className="mt-2 text-[12.5px] text-ink-4">Codes don't apply to the test account.</div> : <div className="mt-2 text-[12.5px] text-brand-600">Code {promo.code} applied: {promo.percent}% off</div>) : <div className="mt-2 text-[12.5px] text-red-600">{promo.reason || "That code isn't valid."}</div>)}
+                {promo && (promo.valid ? (<div className="mt-2 text-[12.5px] text-brand-600">Code {promo.code} applied: {promo.percent}% off</div>) : <div className="mt-2 text-[12.5px] text-red-600">{promo.reason || "That code isn't valid."}</div>)}
                 <div className="mt-5 space-y-2 border-t border-line pt-4 text-[14px]">
                   <div className="flex justify-between"><span className="text-ink-3">Challenge fee</span><span className="num">{fmtMoney(price)}</span></div>
                   {applied && discount > 0 && <div className="flex justify-between text-brand-600"><span>Discount</span><span className="num">({fmtMoney(discount)})</span></div>}
