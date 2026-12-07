@@ -61,7 +61,7 @@ export async function fulfil(purchaseId, paidAmount) {
     p.affiliate = user.referredBy; p.commission = Math.round(p.total * rate / 100)
   }
   await p.save()
-  await notify(p.user, 'account', `${acct.code} is ready`, crypto ? 'Your Hyperliquid challenge is live. Open the terminal and start trading.' : 'Your Exness MT5 login is being set up. It appears on the account page in a moment.')
+  await notify(p.user, 'account', `${acct.code} is ready`, crypto ? 'Your Hyperliquid challenge is live. Open the terminal and start trading.' : 'Your Exness MT5 login is being set up. It appears on the account page in a moment.', crypto ? {} : { email: { subject: `Payment confirmed: ${acct.code} is yours`, cta: 'Open my account', link: `/dashboard/accounts/${acct.code}` } })
 
   if (!crypto && config.forexWorker) {
     // hand out a pooled Exness demo straight away; if none is free the sync loop retries every minute

@@ -131,7 +131,7 @@ traderExtra.post('/me/password', h(async (req, res) => {
   if (!(await bcrypt.compare(d.current, u.passwordHash))) throw bad('Current password is incorrect')
   u.passwordHash = await bcrypt.hash(d.next, 12)
   await u.save()
-  await notify(u._id, 'system', 'Password changed', 'Your Cera password was changed. If this was not you, contact support right away.')
+  await notify(u._id, 'system', 'Password changed', 'Your Cera password was changed. If this was not you, contact support right away.', { email: { cta: 'Contact support', link: '/dashboard/support' } })
   res.json({ ok: true })
 }))
 

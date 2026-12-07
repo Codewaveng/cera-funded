@@ -1,6 +1,7 @@
 // Rule engine shared by crypto and forex accounts.
 import { TradingAccount, Snapshot, Certificate, Notification, User } from '../models/index.js'
 import { certCode, displayName, watDayKey } from '../lib/http.js'
+import { emailUser } from './mailer.js'
 import { rulesFor } from './plans.js'
 
 const lastSnap = new Map()
@@ -18,12 +19,16 @@ export function floors(a) {
 }
 
 const PREF = { risk: 'risk', phase: 'phase', payout: 'payout' }
-export async function notify(user, type, title, body) {
+// opts.email: also send it by email ({ subject?, cta, link }). Emails go out in the background; a failed email
+// never blocks the action. The trader's alert switches in Settings apply to both.
+export async function notify(user, type, title, body, opts = {}) {
   if (PREF[type]) {
     const u = await User.findById(user).select('settings').lean()
     if (u?.settings?.alerts?.[PREF[type]] === false) return null
   }
-  return Notification.create({ user, type, title, body })
+  const n = await Notification.create({ user, type, title, body })
+  if (opts.email) emailUser(user, { subject: opts.email.subject || title, title, body, cta: opts.email.cta, link: opts.email.link }).catch(() => {})
+  return n
 }
 
 /**
@@ -60,7 +65,7 @@ export async function evaluate(acctId, { equity, balance, hasOpen = false, close
     event = 'breached'
     await a.save()
     if (closeAll) await closeAll(a)
-    await notify(a.user, 'risk', `${a.code} breached`, `${reason} was hit at equity ₦${Math.round(a.equity).toLocaleString('en-NG')}. The account is closed under the rules. You can start a new challenge any time.`)
+    await notify(a.user, 'risk', `${a.code} breached`, `${reason} was hit at equity ₦${Math.round(a.equity).toLocaleString('en-NG')}. The account is closed under the rules. You can start a new challenge any time.`, { email: { cta: 'View account', link: `/dashboard/accounts/${a.code}` } })
     return { status: 'breached', event }
   }
 
@@ -114,6 +119,6 @@ async function advancePhase(a, now) {
   const title = { phase1: 'Phase 1 Passed', phase2: 'Phase 2 Passed · Funded Trader', 'one-step': '1 Step Passed · Funded Trader' }[step] || (next === 'funded' ? 'Funded Trader' : 'Phase Passed')
   let cert = await Certificate.findOne({ account: a._id, 'meta.step': step }).select('code').lean()
   if (!cert) cert = await Certificate.create({ code: certCode(), user: a.user, account: a._id, kind, title, amount: a.size, displayName: displayName(user), meta: { model: a.model, market: a.market, step, accountCode: a.code, target: passedTarget } })
-  await notify(a.user, 'phase', next === 'funded' ? `${a.code} is funded` : `${a.code} passed Phase 1`, `${next === 'funded' ? 'Congratulations, you are a Cera Funded trader. Your first payout opens 14 days from now once you are 10% in profit.' : `Phase 2 starts now with a ${Math.round((a.rules.target || 0.08) * 100)}% target.`} Your certificate of achievement (${cert.code}) is in Certificates.`)
+  await notify(a.user, 'phase', next === 'funded' ? `${a.code} is funded` : `${a.code} passed Phase 1`, `${next === 'funded' ? 'Congratulations, you are a Cera Funded trader. Your first payout opens 14 days from now once you are 10% in profit.' : `Phase 2 starts now with a ${Math.round((a.rules.target || 0.08) * 100)}% target.`} Your certificate of achievement (${cert.code}) is in Certificates.`, { email: { subject: next === 'funded' ? `You're funded: ${a.code} 🎉` : `${a.code} passed Phase 1 🎉`, cta: 'Get your certificate', link: '/dashboard/certificates' } })
   return next === 'funded' ? 'funded' : 'phase2'
 }

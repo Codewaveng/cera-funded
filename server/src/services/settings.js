@@ -13,6 +13,8 @@ const Setting = mongoose.models.Setting || mongoose.model('Setting', new mongoos
   paykassa: { sciId: String, sciKeySealed: String, test: { type: Boolean, default: null } },
   // ALATPay (naira): Business ID and public key go to the browser popup; secret and webhook secret stay sealed here
   alatpay: { businessId: String, publicKey: String, secretKeySealed: String, webhookSecretSealed: String },
+  // Brevo email: API key sealed; sender address must be a verified sender or on the domain authenticated in Brevo
+  brevo: { apiKeySealed: String, senderEmail: String, senderName: String, replyTo: String, siteUrl: String },
   updatedBy: String,
 }, { timestamps: true }))
 
@@ -36,6 +38,36 @@ export function alatpayCreds() {
     webhookSecret: unseal(a.webhookSecretSealed) || process.env.ALATPAY_WEBHOOK_SECRET || '',
     unreadable: Boolean((a.secretKeySealed && !unseal(a.secretKeySealed)) || (a.webhookSecretSealed && !unseal(a.webhookSecretSealed))),
   }
+}
+/** Brevo email settings, entered in Admin > Email (environment variables as a fallback). */
+export function brevoCreds() {
+  const b = doc?.brevo || {}
+  return {
+    apiKey: unseal(b.apiKeySealed) || process.env.BREVO_API_KEY || '',
+    senderEmail: b.senderEmail || process.env.MAIL_FROM || '',
+    senderName: b.senderName || process.env.MAIL_FROM_NAME || 'Cera Funded',
+    replyTo: b.replyTo || process.env.MAIL_REPLY_TO || '',
+    siteUrl: b.siteUrl || process.env.MAIL_SITE_URL || 'https://cera.ng',
+    unreadable: Boolean(b.apiKeySealed && !unseal(b.apiKeySealed)),
+  }
+}
+export function emailSettingsView() {
+  const b = brevoCreds()
+  return { senderEmail: b.senderEmail, senderName: b.senderName, replyTo: b.replyTo, siteUrl: b.siteUrl, hasKey: Boolean(b.apiKey), live: Boolean(b.apiKey && b.senderEmail), unreadable: b.unreadable }
+}
+export async function saveEmailSettings(input, who) {
+  const set = { updatedBy: who }
+  if (input.clear) Object.assign(set, { 'brevo.apiKeySealed': null, 'brevo.senderEmail': '', 'brevo.senderName': '', 'brevo.replyTo': '' })
+  else {
+    if (typeof input.senderEmail === 'string') set['brevo.senderEmail'] = input.senderEmail.trim().toLowerCase()
+    if (typeof input.senderName === 'string') set['brevo.senderName'] = input.senderName.trim()
+    if (typeof input.replyTo === 'string') set['brevo.replyTo'] = input.replyTo.trim().toLowerCase()
+    if (typeof input.siteUrl === 'string' && /^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(input.siteUrl.trim().replace(/\/$/, ''))) set['brevo.siteUrl'] = input.siteUrl.trim().replace(/\/$/, '')
+    if (typeof input.apiKey === 'string' && input.apiKey.trim()) set['brevo.apiKeySealed'] = seal(input.apiKey.trim())
+  }
+  await Setting.updateOne({ _id: 'payments' }, { $set: set }, { upsert: true })
+  await loadSettings()
+  return emailSettingsView()
 }
 export const alatpayLive = () => { const c = alatpayCreds(); return Boolean(c.businessId && c.publicKey && c.secretKey) }
 

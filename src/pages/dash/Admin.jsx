@@ -666,13 +666,65 @@ function Wipe() {
   )
 }
 
+/* ---------- Email (Brevo): API key, sender, test ---------- */
+function Email() {
+  const e = useLoad('/admin/settings/email')
+  const [f, setF] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState(null)
+  useEffect(() => { if (e.data) setF({ senderEmail: e.data.senderEmail || 'no-reply@cera.ng', senderName: e.data.senderName || 'Cera Funded', replyTo: e.data.replyTo || '', siteUrl: e.data.siteUrl || 'https://cera.ng', apiKey: '' }) }, [e.data])
+  if (!f) return <div className="card p-10 text-center text-ink-4">{e.err || 'Loading…'}</div>
+  const d = e.data
+  const save = async (body, ok) => { setBusy(true); setMsg(null); try { await put('/admin/settings/email', body); setF((x) => ({ ...x, apiKey: '' })); e.reload(); setMsg({ ok: true, t: ok }) } catch (x) { setMsg({ ok: false, t: x.message }) } finally { setBusy(false) } }
+  const test = async () => { setBusy(true); setMsg(null); try { const r = await post('/admin/settings/email/test'); setMsg({ ok: r.ok, t: r.message }) } catch (x) { setMsg({ ok: false, t: x.message }) } finally { setBusy(false) } }
+  return (
+    <div className="grid gap-6 xl:grid-cols-[1.1fr_1fr]">
+      <Panel title="Email (Brevo)" action={<Pill tone={d.live ? 'green' : 'amber'}>{d.live ? 'sending' : 'not set up'}</Pill>}>
+        <form onSubmit={(ev) => { ev.preventDefault(); save({ senderEmail: f.senderEmail, senderName: f.senderName, replyTo: f.replyTo, siteUrl: f.siteUrl, ...(f.apiKey.trim() ? { apiKey: f.apiKey } : {}) }, 'Email settings saved') }} className="space-y-3">
+          <label className="block text-[13px] font-medium">Brevo API key {d.hasKey && <span className="font-normal text-ink-4">(saved; leave blank to keep it)</span>}
+            <input type="password" autoComplete="off" value={f.apiKey} onChange={(x) => setF({ ...f, apiKey: x.target.value })} placeholder={d.hasKey ? '••••••••••••' : 'xkeysib-…'} className="input mt-1 font-mono" />
+          </label>
+          {d.unreadable && <div className="rounded-lg bg-red-50 px-3 py-2 text-[13px] text-red-700">The saved key can't be read any more (the server's SECRETS_KEY changed). Paste it again.</div>}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block text-[13px] font-medium">Send from<input type="email" value={f.senderEmail} onChange={(x) => setF({ ...f, senderEmail: x.target.value })} className="input mt-1" /></label>
+            <label className="block text-[13px] font-medium">Sender name<input value={f.senderName} maxLength={60} onChange={(x) => setF({ ...f, senderName: x.target.value })} className="input mt-1" /></label>
+          </div>
+          <label className="block text-[13px] font-medium">Replies go to <span className="font-normal text-ink-4">(optional, e.g. support@cera.ng)</span><input type="email" value={f.replyTo} onChange={(x) => setF({ ...f, replyTo: x.target.value })} className="input mt-1" /></label>
+          <label className="block text-[13px] font-medium">Site address for links in emails<input value={f.siteUrl} onChange={(x) => setF({ ...f, siteUrl: x.target.value })} placeholder="https://cera.ng" className="input mt-1" /></label>
+          <div className="flex flex-wrap gap-2">
+            <button disabled={busy} className="btn btn-md btn-primary font-bold">{busy ? 'Saving…' : 'Save'}</button>
+            {d.live && <button type="button" disabled={busy} onClick={test} className="btn btn-md btn-ghost">Send test email to me</button>}
+            {(d.hasKey || d.senderEmail) && <button type="button" disabled={busy} onClick={() => confirm('Turn email off and remove the Brevo key?') && save({ clear: true }, 'Email turned off')} className="btn btn-md btn-ghost text-red-600">Disconnect</button>}
+          </div>
+          {msg && <div className={`rounded-lg px-3 py-2 text-[13px] ${msg.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-700'}`}>{msg.t}</div>}
+          <p className="text-[12.5px] text-ink-4">The key is stored encrypted and never shown again. Emails go out through Brevo's API (works on Render's free plan, which blocks SMTP).</p>
+        </form>
+      </Panel>
+      <Panel title="Set up Brevo (one time, about 5 minutes)">
+        <ol className="list-decimal space-y-2.5 pl-5 text-[13.5px] leading-relaxed text-ink-2">
+          <li>Sign up free at <b>brevo.com</b> (300 emails a day free).</li>
+          <li>Go to <b>Settings → Senders, domains &amp; dedicated IPs → Domains → Add a domain</b>, enter <b>cera.ng</b>.</li>
+          <li>Choose to authenticate it <b>automatically through Cloudflare</b> if offered (cera.ng uses Cloudflare): log in to Cloudflare, approve, done. If not offered, add the 3 to 4 records Brevo shows in Cloudflare → DNS, then click <b>Authenticate</b>.</li>
+          <li>Add a sender: <b>Senders → Add sender</b>, e.g. <b>no-reply@cera.ng</b>, name <b>Cera Funded</b>.</li>
+          <li>Create an API key: <b>SMTP &amp; API → API keys → Generate a new API key</b>. Copy it.</li>
+          <li>Paste the key here, check the sender, <b>Save</b>, then <b>Send test email to me</b>.</li>
+        </ol>
+        <div className="mt-4 rounded-xl bg-mist p-3 text-[12.5px] text-ink-3">
+          <div className="mb-1 font-bold text-ink-2">Emails Cera sends</div>
+          Welcome · password reset · payment confirmed · MT5 login ready · step passed with certificate · account breached · payout approved, sent or rejected · commission withdrawals · KYC approved or rejected · password changed.
+        </div>
+      </Panel>
+    </div>
+  )
+}
+
 // Partner announcement graphic (also on the Affiliate manager page)
 function PartnerGraphic() {
   const team = useLoad('/manager/overview')
   return <Panel title="Partner announcement graphic"><PartnerCard affiliates={team.data?.rows || []} /></Panel>
 }
 
-const TABS = { overview: ['Overview', Overview], payouts: ['Withdrawals', Payouts], grants: ['Add account', Grants], support: ['Support', Support], affiliates: ['Affiliates', Affiliates], graphic: ['Partner graphic', PartnerGraphic], payments: ['Payments', Payments], accounts: ['Accounts', Accounts], pool: ['MT5 pool', Pool], plans: ['Plans', Plans], kyc: ['KYC', Kyc], users: ['Users', Users], wipe: ['Wipe data', Wipe] }
+const TABS = { overview: ['Overview', Overview], payouts: ['Withdrawals', Payouts], grants: ['Add account', Grants], support: ['Support', Support], affiliates: ['Affiliates', Affiliates], graphic: ['Partner graphic', PartnerGraphic], payments: ['Payments', Payments], email: ['Email', Email], accounts: ['Accounts', Accounts], pool: ['MT5 pool', Pool], plans: ['Plans', Plans], kyc: ['KYC', Kyc], users: ['Users', Users], wipe: ['Wipe data', Wipe] }
 
 export default function Admin() {
   const { user } = useAuth()

@@ -188,7 +188,7 @@ export async function assignSlot(acct, onlyId) {
     acct.status = 'active'
     acct.history.push({ at: new Date(), event: 'mt5-assigned', note: `${slot.server} ${slot.login}` })
     await acct.save()
-    await notify(acct.user, 'account', `${acct.code} MT5 login is ready`, `Exness server ${slot.server}, login ${slot.login}. Your password is on the account page. Log in to MT5 and start trading.`)
+    await notify(acct.user, 'account', `${acct.code} MT5 login is ready`, `Exness server ${slot.server}, login ${slot.login}. Your password is on the account page. Log in to MT5 and start trading.`, { email: { subject: `Your MT5 login for ${acct.code} is ready`, cta: 'See my login', link: `/dashboard/accounts/${acct.code}` } })
     return true
   }
   return false
