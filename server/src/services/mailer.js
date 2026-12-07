@@ -55,7 +55,12 @@ export async function sendMail({ to, name, subject, title, body, cta, link, html
     const r = await fetch(API, { method: 'POST', headers: { 'api-key': c.apiKey, 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(15000) })
     const data = await r.json().catch(() => ({}))
     if (!r.ok) {
-      const error = r.status === 401 ? 'Brevo refused the API key (401). Check it in Admin > Email.' : `Brevo answered ${r.status}${data?.message ? `: ${data.message}` : ''}`
+      const why = data?.message || data?.code || ''
+      const error = r.status === 401
+        ? (c.apiKey.startsWith('xsmtpsib-') ? 'That is a Brevo SMTP key. Paste an API key instead (Brevo > SMTP & API > API keys, starts with xkeysib-).'
+          : /ip/i.test(why) ? `Brevo blocked this server's IP address: ${why}. In Brevo > Security > Authorized IPs, turn off IP blocking for API keys.`
+          : `Brevo refused the API key${why ? `: ${why}` : ''}. Make sure you pasted the API key (starts with xkeysib-), not the SMTP key.`)
+        : `Brevo answered ${r.status}${why ? `: ${why}` : ''}`
       console.warn(`[mail] to ${to.replace(/(.).*@/, '$1***@')} failed: ${error}`)
       return { ok: false, error }
     }

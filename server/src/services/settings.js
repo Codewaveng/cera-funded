@@ -5,6 +5,7 @@
 import mongoose from 'mongoose'
 import { config } from '../config.js'
 import { seal, open } from '../lib/secret.js'
+import { bad } from '../lib/http.js'
 import { applyServerCatalog, catalogView, defaultCatalog } from './plans.js'
 
 const Setting = mongoose.models.Setting || mongoose.model('Setting', new mongoose.Schema({
@@ -63,7 +64,11 @@ export async function saveEmailSettings(input, who) {
     if (typeof input.senderName === 'string') set['brevo.senderName'] = input.senderName.trim()
     if (typeof input.replyTo === 'string') set['brevo.replyTo'] = input.replyTo.trim().toLowerCase()
     if (typeof input.siteUrl === 'string' && /^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(input.siteUrl.trim().replace(/\/$/, ''))) set['brevo.siteUrl'] = input.siteUrl.trim().replace(/\/$/, '')
-    if (typeof input.apiKey === 'string' && input.apiKey.trim()) set['brevo.apiKeySealed'] = seal(input.apiKey.trim())
+    if (typeof input.apiKey === 'string' && input.apiKey.trim()) {
+      const k = input.apiKey.trim()
+      if (k.startsWith('xsmtpsib-')) throw bad('That is a Brevo SMTP key. Use an API key instead: Brevo > SMTP & API > API keys > Generate (it starts with xkeysib-).')
+      set['brevo.apiKeySealed'] = seal(k)
+    }
   }
   await Setting.updateOne({ _id: 'payments' }, { $set: set }, { upsert: true })
   await loadSettings()
