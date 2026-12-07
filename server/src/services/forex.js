@@ -216,6 +216,8 @@ export async function assignPending() {
 /** Admin fallback: attach a specific demo by hand. */
 export async function linkMt5(acct, { login, investorPassword, password, server }) {
   if (acct.market !== 'forex') throw bad('Only forex accounts link to MT5')
+  // linking checks the demo through MT5, which only the Windows PC worker can reach
+  if (!config.forexWorker || provider() !== 'bridge') throw bad('Linking runs on the Windows PC worker. Add this demo in MT5 pool instead: waiting accounts get it automatically within a minute while the PC worker is on.')
   if (!['awaiting_link', 'active', 'provisioning'].includes(acct.status)) throw bad(`Account is ${acct.status}`)
   const row = { login, server, password: password || investorPassword, investorPassword, balanceUsd: targetUsd(acct.size) }
   const [res] = await addSlots([row]) // validates through the bridge and pools it

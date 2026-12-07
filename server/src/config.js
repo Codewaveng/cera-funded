@@ -50,7 +50,8 @@ export const config = {
   // Free MT5 tracking: our own Python bridge (bridge/mt5_bridge.py) on the Windows box running MT5.
   // When MT5_BRIDGE_URL is set it is used instead of MetaApi.
   mt5Bridge: {
-    url: (process.env.MT5_BRIDGE_URL || '').replace(/\/$/, ''),
+    // a localhost bridge only exists on the Windows PC; on Render it would point at nothing, so it is ignored there
+    url: onRender && isLocal(process.env.MT5_BRIDGE_URL) ? '' : (process.env.MT5_BRIDGE_URL || '').replace(/\/$/, ''),
     key: process.env.MT5_BRIDGE_KEY || '',
   },
   paystack: {
