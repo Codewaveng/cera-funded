@@ -54,7 +54,16 @@ export function brevoCreds() {
 }
 export function emailSettingsView() {
   const b = brevoCreds()
-  return { senderEmail: b.senderEmail, senderName: b.senderName, replyTo: b.replyTo, siteUrl: b.siteUrl, hasKey: Boolean(b.apiKey), live: Boolean(b.apiKey && b.senderEmail), unreadable: b.unreadable }
+  return { senderEmail: b.senderEmail, senderName: b.senderName, replyTo: b.replyTo, siteUrl: b.siteUrl, hasKey: Boolean(b.apiKey), keyEnd: b.apiKey ? b.apiKey.slice(-6) : '', keyLooksRight: !b.apiKey || b.apiKey.startsWith('xkeysib-'), live: Boolean(b.apiKey && b.senderEmail), unreadable: b.unreadable }
+}
+// Ask Brevo whether a key works (GET /v3/account) before it is saved, so a wrong paste is caught right away.
+async function checkBrevoKey(k) {
+  let r
+  try { r = await fetch('https://api.brevo.com/v3/account', { headers: { 'api-key': k, accept: 'application/json' }, signal: AbortSignal.timeout(15000) }) }
+  catch (e) { throw bad(`Could not reach Brevo to check the key: ${e.message}`) }
+  if (r.ok) return
+  const data = await r.json().catch(() => ({}))
+  throw bad(`Brevo did not accept this key${data?.message ? ` (${data.message})` : ''}. Copy the whole key from Brevo > SMTP & API > API keys right after generating it; it is shown only once.`)
 }
 export async function saveEmailSettings(input, who) {
   const set = { updatedBy: who }
@@ -66,7 +75,10 @@ export async function saveEmailSettings(input, who) {
     if (typeof input.siteUrl === 'string' && /^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(input.siteUrl.trim().replace(/\/$/, ''))) set['brevo.siteUrl'] = input.siteUrl.trim().replace(/\/$/, '')
     if (typeof input.apiKey === 'string' && input.apiKey.trim()) {
       const k = input.apiKey.trim()
+      if (!k.startsWith('xkeysib-') && !k.startsWith('xsmtpsib-')) throw bad(`That doesn't look like a Brevo API key (it should start with xkeysib-; what was pasted starts with "${k.slice(0, 4)}…"). If your browser filled in a saved password, clear the box and paste the key again.`)
       if (k.startsWith('xsmtpsib-')) throw bad('That is a Brevo SMTP key. Use an API key instead: Brevo > SMTP & API > API keys > Generate (it starts with xkeysib-).')
+      if (/\s/.test(k)) throw bad('The key has spaces or line breaks in it. Copy it again in one piece.')
+      await checkBrevoKey(k)
       set['brevo.apiKeySealed'] = seal(k)
     }
   }

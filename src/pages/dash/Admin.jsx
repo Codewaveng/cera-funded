@@ -746,10 +746,14 @@ function Email() {
   return (
     <div className="grid gap-6 xl:grid-cols-[1.1fr_1fr]">
       <Panel title="Email (Brevo)" action={<Pill tone={d.live ? 'green' : 'amber'}>{d.live ? 'sending' : 'not set up'}</Pill>}>
-        <form onSubmit={(ev) => { ev.preventDefault(); save({ senderEmail: f.senderEmail, senderName: f.senderName, replyTo: f.replyTo, siteUrl: f.siteUrl, ...(f.apiKey.trim() ? { apiKey: f.apiKey } : {}) }, 'Email settings saved') }} className="space-y-3">
-          <label className="block text-[13px] font-medium">Brevo API key {d.hasKey && <span className="font-normal text-ink-4">(saved; leave blank to keep it)</span>}
-            <input type="password" autoComplete="off" value={f.apiKey} onChange={(x) => setF({ ...f, apiKey: x.target.value })} placeholder={d.hasKey ? '••••••••••••' : 'API key (starts with xkeysib-)'} className="input mt-1 font-mono" />
+        <form autoComplete="off" onSubmit={(ev) => { ev.preventDefault(); save({ senderEmail: f.senderEmail, senderName: f.senderName, replyTo: f.replyTo, siteUrl: f.siteUrl, ...(f.apiKey.trim() ? { apiKey: f.apiKey } : {}) }, 'Email settings saved') }} className="space-y-3">
+          <label className="block text-[13px] font-medium">Brevo API key {d.hasKey && <span className="font-normal text-ink-4">(saved key ends in <b className="font-mono text-ink-2">…{d.keyEnd}</b>; leave blank to keep it)</span>}
+            {/* a plain text box shown as dots: browsers don't auto-fill saved passwords into it */}
+            <input type="text" name="brevo-api-key" autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} data-lpignore="true" data-1p-ignore="true" data-form-type="other"
+              value={f.apiKey} onChange={(x) => setF({ ...f, apiKey: x.target.value.trim() })} placeholder={d.hasKey ? 'Paste a new key to replace it' : 'API key (starts with xkeysib-)'} className="input mt-1 font-mono" style={{ WebkitTextSecurity: f.apiKey ? 'disc' : 'none' }} />
           </label>
+          {d.hasKey && !d.keyLooksRight && <div className="rounded-lg bg-red-50 px-3 py-2 text-[13px] text-red-700">The saved key isn't a Brevo API key (it doesn't start with xkeysib-). Your browser may have filled in a saved password. Paste the API key again and Save.</div>}
+          {d.hasKey && <p className="text-[12px] text-ink-4">In Brevo &gt; SMTP &amp; API &gt; API keys, the key you use should end in the same characters (…{d.keyEnd}).</p>}
           {d.unreadable && <div className="rounded-lg bg-red-50 px-3 py-2 text-[13px] text-red-700">The saved key can't be read any more (the server's SECRETS_KEY changed). Paste it again.</div>}
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block text-[13px] font-medium">Send from<input type="email" value={f.senderEmail} onChange={(x) => setF({ ...f, senderEmail: x.target.value })} className="input mt-1" /></label>
