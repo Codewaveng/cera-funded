@@ -8,7 +8,7 @@ import { randomBytes, randomInt } from 'node:crypto'
 import { z } from 'zod'
 import { User, TradingAccount, Fill, Payout, Position, JournalNote, Ticket, Notification, KycFile } from '../models/index.js'
 import { config } from '../config.js'
-import { h, parse, bad, notFound, auth, displayName } from '../lib/http.js'
+import { h, parse, bad, notFound, auth, displayName, requireVerified, VERIFIED_PATHS } from '../lib/http.js'
 import { deskAnalytics, globalTop } from '../services/analytics.js'
 import { notify } from '../services/risk.js'
 import { payoutState } from '../services/payouts.js'
@@ -82,6 +82,7 @@ publicExtra.post('/contact', h(async (req, res) => {
 /* =================== authenticated =================== */
 export const traderExtra = Router()
 traderExtra.use(auth)
+traderExtra.use(VERIFIED_PATHS, requireVerified)
 
 traderExtra.get('/desk', h(async (req, res) => res.json({ ...(await deskAnalytics(req.user._id)), global: globalTop(6) })))
 

@@ -24,23 +24,33 @@ import Logo from '../../components/Logo'
 import { post } from '../../lib/api'
 import { promoBanner } from '../../data/plans'
 
-// Shown until the trader confirms their email from the welcome email.
-function VerifyBanner() {
-  const { user } = useAuth()
+// Until the trader confirms their email (link in the welcome email), the dashboard shows only this screen.
+// The server also refuses buying, withdrawals, payout methods and KYC until then.
+function VerifyGate() {
+  const { user, refresh, logout } = useAuth()
+  const nav = useNavigate()
   const [state, setState] = useState('')
-  if (!user || user.emailVerified !== false) return null
   const resend = async () => {
     setState('sending')
     try { const r = await post('/auth/resend-verification'); setState(r.already ? 'done' : 'sent') } catch (e) { setState(e.message) }
   }
+  const check = async () => { setState('checking'); await refresh(); setState('still') }
   return (
-    <div className="mx-auto mb-5 flex max-w-[1240px] flex-wrap items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-[13.5px] text-amber-900">
-      <span className="text-lg">✉️</span>
-      <span className="min-w-0 flex-1"><b>Confirm your email.</b> We sent a link to <b>{user.email}</b>. It makes sure your MT5 logins, certificates and payout updates reach you.</span>
-      {state === 'sent' ? <span className="font-semibold text-emerald-700">Sent. Check your inbox (and spam).</span>
-        : state === 'done' ? <span className="font-semibold text-emerald-700">Already confirmed. Refresh the page.</span>
-        : <button disabled={state === 'sending'} onClick={resend} className="btn btn-sm btn-ghost border border-amber-300 bg-white font-semibold">{state === 'sending' ? 'Sending…' : 'Resend email'}</button>}
-      {state && !['sending', 'sent', 'done'].includes(state) && <span className="w-full text-[12.5px] text-red-700">{state}</span>}
+    <div className="mx-auto max-w-lg pt-6 sm:pt-12">
+      <div className="card p-8 text-center sm:p-10">
+        <div className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-brand-50 text-3xl">✉️</div>
+        <h1 className="mt-5 text-[24px] font-black tracking-tight">Confirm your email to continue</h1>
+        <p className="mt-2 text-[14.5px] leading-relaxed text-ink-3">We sent a link to <b className="text-ink">{user.email}</b>. Click it to unlock your dashboard. That's where your MT5 logins, certificates and payout updates arrive.</p>
+        <div className="mt-6 grid gap-2">
+          <button onClick={check} disabled={state === 'checking'} className="btn btn-lg btn-primary w-full font-bold">{state === 'checking' ? 'Checking…' : "I've confirmed it"}</button>
+          <button onClick={resend} disabled={state === 'sending'} className="btn btn-md btn-ghost w-full">{state === 'sending' ? 'Sending…' : 'Resend the email'}</button>
+        </div>
+        {state === 'sent' && <p className="mt-3 text-[13px] font-semibold text-emerald-700">Sent. Check your inbox and spam folder.</p>}
+        {state === 'still' && <p className="mt-3 text-[13px] text-amber-800">Not confirmed yet. Open the email from Cera Funded and click <b>Confirm my email</b>.</p>}
+        {state === 'done' && <p className="mt-3 text-[13px] text-emerald-700">Already confirmed. Refresh the page.</p>}
+        {state && !['sending', 'sent', 'checking', 'still', 'done'].includes(state) && <p className="mt-3 text-[13px] text-red-700">{state}</p>}
+        <p className="mt-6 text-[12.5px] text-ink-4">Wrong email? <button onClick={async () => { await logout(); nav('/signup') }} className="font-semibold text-brand-600 hover:underline">Log out and sign up again</button></p>
+      </div>
     </div>
   )
 }
@@ -110,6 +120,7 @@ function Sidebar() {
 
 export default function DashLayout() {
   const [open, setOpen] = useState(false)
+  const { user } = useAuth()
   const { pathname } = useLocation()
   useEffect(() => { setOpen(false); window.scrollTo(0, 0) }, [pathname])
   const title = TITLES[pathname] || (pathname.startsWith('/dashboard/accounts/') ? 'Account' : 'Dashboard')
@@ -145,12 +156,11 @@ export default function DashLayout() {
           </div>
         </header>
         <main className="px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-          <VerifyBanner />
-          <motion.div key={pathname} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }} className={`mx-auto ${pathname === '/dashboard/terminal' ? 'max-w-[1600px]' : 'max-w-[1240px]'}`}>
+          {user && user.emailVerified === false && user.role !== 'admin' ? <VerifyGate /> : <motion.div key={pathname} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }} className={`mx-auto ${pathname === '/dashboard/terminal' ? 'max-w-[1600px]' : 'max-w-[1240px]'}`}>
             <Suspense fallback={<div className="grid min-h-[50vh] place-items-center"><span className="h-6 w-6 animate-spin rounded-full border-2 border-brand-500 border-t-transparent" /></div>}>
               <PageBoundary path={pathname}><Outlet /></PageBoundary>
             </Suspense>
-          </motion.div>
+          </motion.div>}
         </main>
       </div>
     </div>

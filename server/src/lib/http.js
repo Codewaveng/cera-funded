@@ -28,6 +28,13 @@ export function issueToken(res, user) {
 }
 export function clearToken(res) { res.clearCookie(COOKIE) }
 
+// Buying, withdrawing, payout methods and KYC need a confirmed email (the link in the welcome email). Admins skip it.
+export const VERIFIED_PATHS = ['/checkout', '/payouts', '/affiliate/withdraw', '/me/kyc', '/me/payout-methods']
+export const requireVerified = (req, _res, next) => {
+  if (req.method === 'GET' || !req.user || req.user.emailVerified !== false || req.user.role === 'admin') return next()
+  next(new HttpError(403, 'Please confirm your email first. Check your inbox for the link from Cera Funded, or resend it from your dashboard.'))
+}
+
 export const auth = h(async (req, _res, next) => {
   const header = req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : null
   const token = req.cookies?.[COOKIE] || header

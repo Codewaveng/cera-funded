@@ -2,7 +2,7 @@ import { Router } from 'express'
 import { z } from 'zod'
 import { User, Purchase, TradingAccount, Fill, Snapshot, Payout, Certificate, Notification, Order, Position, Ticket } from '../models/index.js'
 import { config } from '../config.js'
-import { h, parse, bad, notFound, forbidden, auth, purchaseRef, payoutRef, displayName } from '../lib/http.js'
+import { h, parse, bad, notFound, forbidden, auth, purchaseRef, payoutRef, displayName, requireVerified, VERIFIED_PATHS } from '../lib/http.js'
 import { open } from '../lib/secret.js'
 import { quote, MARKET_INFO, PAYOUT, MAX_ALLOCATION } from '../services/plans.js'
 import { promoFor } from '../services/promos.js'
@@ -19,6 +19,7 @@ import { floors, notify } from '../services/risk.js'
 
 const r = Router()
 r.use(auth)
+r.use(VERIFIED_PATHS, requireVerified)
 
 const own = async (req, id) => {
   const a = await TradingAccount.findOne({ $or: [{ code: id }, ...(id.match(/^[a-f\d]{24}$/i) ? [{ _id: id }] : [])], user: req.user._id })
