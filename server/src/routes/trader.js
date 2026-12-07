@@ -4,7 +4,7 @@ import { User, Purchase, TradingAccount, Fill, Snapshot, Payout, Certificate, No
 import { config } from '../config.js'
 import { h, parse, bad, notFound, forbidden, auth, purchaseRef, payoutRef, displayName, requireVerified, VERIFIED_PATHS } from '../lib/http.js'
 import { open } from '../lib/secret.js'
-import { quote, MARKET_INFO, PAYOUT, MAX_ALLOCATION } from '../services/plans.js'
+import { quote, MARKET_INFO, PAYOUT, MAX_ALLOCATION, TEST_SIZE } from '../services/plans.js'
 import { promoFor } from '../services/promos.js'
 import { payoutState } from '../services/payouts.js'
 import { paystackLive, paystackInit, paystackVerify, fulfil } from '../services/provisioning.js'
@@ -62,6 +62,7 @@ r.post('/checkout', h(async (req, res) => {
   const d = parse(Checkout, req.body)
   // every new challenge runs on MetaTrader 5; crypto challenges are no longer sold
   if (d.market !== 'forex') throw bad('New challenges run on MetaTrader 5 only')
+  if (d.size === TEST_SIZE && req.user.role !== 'admin') throw bad('Pick one of the account sizes')
   const promo = d.promoCode ? await promoFor(d.promoCode, d.size) : null
   if (d.promoCode && !promo.rate && promo.reason) throw bad(promo.reason)
   const q = quote(d, promo)

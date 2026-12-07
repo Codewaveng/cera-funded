@@ -224,6 +224,9 @@ export default function NewChallenge() {
   const [payErr, setPayErr] = useState('')
   const [created, setCreated] = useState(null)
   const isAdmin = user?.role === 'admin'
+  const sizeList = isAdmin ? [TEST_SIZE, ...SIZES] : SIZES
+  // a non-admin who lands on ?size=100 (or a size the admin removed) gets the first size on sale
+  useEffect(() => { if (user && !sizeList.includes(size)) setSize(SIZES.includes(1000000) ? 1000000 : SIZES[0]) }, [user, isAdmin]) // eslint-disable-line react-hooks/exhaustive-deps
   // Forex sizes need a free Exness demo; sizes at 0 are sold out. Refreshes every 30 s.
   const { data: av } = useApi('/plans/availability', { poll: 30000 })
   const free = !!av?.freeCheckout
@@ -322,11 +325,13 @@ export default function NewChallenge() {
                 </div>
               </Panel>
               <Panel title="3. Account size">
-                <div className="grid grid-cols-3 gap-2 md:grid-cols-6">
-                  {[TEST_SIZE, ...SIZES].map((s) => (
-                    <button key={s} disabled={soldOut(s)} onClick={() => setSize(s)} className={`rounded-xl border py-3 text-center transition disabled:cursor-not-allowed disabled:opacity-45 ${s === size && !soldOut(s) ? 'border-brand-500 bg-brand-50 text-brand-700 ring-4 ring-brand-500/10' : 'border-line hover:border-ink/20'}`}>
+                {/* the sizes and prices set in Admin > Plans; the ₦100 test account is for admins only */}
+                <div className={`grid grid-cols-3 gap-2 ${sizeList.length > 5 ? 'md:grid-cols-6' : sizeList.length === 4 ? 'md:grid-cols-4' : 'md:grid-cols-5'}`}>
+                  {sizeList.map((s) => (
+                    <button key={s} disabled={soldOut(s)} onClick={() => setSize(s)} className={`rounded-xl border py-3 text-center transition disabled:cursor-not-allowed disabled:opacity-60 ${s === size && !soldOut(s) ? 'border-brand-500 bg-brand-50 text-brand-700 ring-4 ring-brand-500/10' : 'border-line hover:border-ink/20'}`}>
                       <div className="num font-semibold">{s === TEST_SIZE ? 'Test ₦100' : fmtSize(s)}</div>
-                      <div className="num text-[12px] text-ink-4">{soldOut(s) ? 'Sold out' : free ? 'Free' : s === TEST_SIZE ? `${av?.forex?.[s] ?? ''} left` : fmtMoney(priceOf(p, s))}</div>
+                      <div className="num text-[12.5px] text-ink-3">{free ? 'Free' : s === TEST_SIZE ? `${av?.forex?.[s] ?? ''} left` : fmtMoney(priceOf(p, s))}</div>
+                      {soldOut(s) && <div className="mt-1 inline-block rounded-full bg-mist px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-wide text-ink-4">Sold out</div>}
                     </button>
                   ))}
                 </div>
