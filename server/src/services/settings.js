@@ -75,7 +75,7 @@ export async function saveEmailSettings(input, who) {
     if (typeof input.siteUrl === 'string' && /^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(input.siteUrl.trim().replace(/\/$/, ''))) set['brevo.siteUrl'] = input.siteUrl.trim().replace(/\/$/, '')
     if (typeof input.apiKey === 'string' && input.apiKey.trim()) {
       const k = input.apiKey.trim()
-      if (!k.startsWith('xkeysib-') && !k.startsWith('xsmtpsib-')) throw bad(`That doesn't look like a Brevo API key (it should start with xkeysib-; what was pasted starts with "${k.slice(0, 4)}…"). If your browser filled in a saved password, clear the box and paste the key again.`)
+      if (!k.startsWith('xkeysib-') && !k.startsWith('xsmtpsib-')) throw bad(`That doesn't look like a Brevo API key (it should start with xkeysib-). If your browser filled in a saved password, clear the box and paste the key again.`)
       if (k.startsWith('xsmtpsib-')) throw bad('That is a Brevo SMTP key. Use an API key instead: Brevo > SMTP & API > API keys > Generate (it starts with xkeysib-).')
       if (/\s/.test(k)) throw bad('The key has spaces or line breaks in it. Copy it again in one piece.')
       await checkBrevoKey(k)
