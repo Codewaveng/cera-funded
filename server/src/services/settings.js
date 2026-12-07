@@ -15,7 +15,7 @@ const Setting = mongoose.models.Setting || mongoose.model('Setting', new mongoos
   // ALATPay (naira): Business ID and public key go to the browser popup; secret and webhook secret stay sealed here
   alatpay: { businessId: String, publicKey: String, secretKeySealed: String, webhookSecretSealed: String },
   // Brevo email: API key sealed; sender address must be a verified sender or on the domain authenticated in Brevo
-  brevo: { apiKeySealed: String, senderEmail: String, senderName: String, replyTo: String, siteUrl: String },
+  brevo: { apiKeySealed: String, senderEmail: String, senderName: String, replyTo: String, siteUrl: String, dailyLimit: Number },
   updatedBy: String,
 }, { timestamps: true }))
 
@@ -49,12 +49,13 @@ export function brevoCreds() {
     senderName: b.senderName || process.env.MAIL_FROM_NAME || 'Cera Funded',
     replyTo: b.replyTo || process.env.MAIL_REPLY_TO || '',
     siteUrl: b.siteUrl || process.env.MAIL_SITE_URL || 'https://cera.ng',
+    dailyLimit: b.dailyLimit || Number(process.env.MAIL_DAILY_LIMIT) || 300,
     unreadable: Boolean(b.apiKeySealed && !unseal(b.apiKeySealed)),
   }
 }
 export function emailSettingsView() {
   const b = brevoCreds()
-  return { senderEmail: b.senderEmail, senderName: b.senderName, replyTo: b.replyTo, siteUrl: b.siteUrl, hasKey: Boolean(b.apiKey), keyEnd: b.apiKey ? b.apiKey.slice(-6) : '', keyLooksRight: !b.apiKey || b.apiKey.startsWith('xkeysib-'), live: Boolean(b.apiKey && b.senderEmail), unreadable: b.unreadable }
+  return { senderEmail: b.senderEmail, senderName: b.senderName, replyTo: b.replyTo, siteUrl: b.siteUrl, dailyLimit: b.dailyLimit, hasKey: Boolean(b.apiKey), keyEnd: b.apiKey ? b.apiKey.slice(-6) : '', keyLooksRight: !b.apiKey || b.apiKey.startsWith('xkeysib-'), live: Boolean(b.apiKey && b.senderEmail), unreadable: b.unreadable }
 }
 // Ask Brevo whether a key works (GET /v3/account) before it is saved, so a wrong paste is caught right away.
 async function checkBrevoKey(k) {
@@ -72,6 +73,7 @@ export async function saveEmailSettings(input, who) {
     if (typeof input.senderEmail === 'string') set['brevo.senderEmail'] = input.senderEmail.trim().toLowerCase()
     if (typeof input.senderName === 'string') set['brevo.senderName'] = input.senderName.trim()
     if (typeof input.replyTo === 'string') set['brevo.replyTo'] = input.replyTo.trim().toLowerCase()
+    if (Number.isInteger(input.dailyLimit) && input.dailyLimit >= 10 && input.dailyLimit <= 1_000_000) set['brevo.dailyLimit'] = input.dailyLimit
     if (typeof input.siteUrl === 'string' && /^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(input.siteUrl.trim().replace(/\/$/, ''))) set['brevo.siteUrl'] = input.siteUrl.trim().replace(/\/$/, '')
     if (typeof input.apiKey === 'string' && input.apiKey.trim()) {
       const k = input.apiKey.trim()

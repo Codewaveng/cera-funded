@@ -22,6 +22,8 @@ import { startForexSync } from './services/forex.js'
 import { loadSettings, startSettingsRefresh } from './services/settings.js'
 import { startBankTransferSweep } from './services/alatpay.js'
 import { ensureDefaultPromo } from './services/promos.js'
+import { startMailQueue } from './services/mailer.js'
+import { User } from './models/index.js'
 
 const app = express()
 app.set('trust proxy', 1)
@@ -90,9 +92,11 @@ async function main() {
   await loadSettings() // payment settings from Admin > Payments, then kept fresh
   startSettingsRefresh()
   await ensureDefaultPromo()
+  // accounts made before email verification existed count as verified
+  await User.updateMany({ emailVerified: { $exists: false } }, { $set: { emailVerified: true } }).catch(() => {})
   await startFeed()
   // the PC forex worker (FOREX_WORKER=true) leaves crypto to the Render server, so it is never run twice
-  if (process.env.FOREX_WORKER !== 'true') { startCryptoEngine(); startBankTransferSweep() }
+  if (process.env.FOREX_WORKER !== 'true') { startCryptoEngine(); startBankTransferSweep(); startMailQueue() }
   else console.log('[crypto] engine off on the forex worker (runs on the web server)')
   if (config.forexWorker) startForexSync()
   else console.log('[forex] MT5 sync off on this instance (FOREX_WORKER=false)')

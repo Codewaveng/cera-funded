@@ -27,7 +27,8 @@ export async function notify(user, type, title, body, opts = {}) {
     if (u?.settings?.alerts?.[PREF[type]] === false) return null
   }
   const n = await Notification.create({ user, type, title, body })
-  if (opts.email) emailUser(user, { subject: opts.email.subject || title, title, body, cta: opts.email.cta, link: opts.email.link }).catch(() => {})
+  // opts.email can set kind, priority, badge, tone, details, cta, link, and override subject/title/body for the email
+  if (opts.email) emailUser(user, { subject: title, title, body, ...opts.email }).catch(() => {})
   return n
 }
 
@@ -65,7 +66,7 @@ export async function evaluate(acctId, { equity, balance, hasOpen = false, close
     event = 'breached'
     await a.save()
     if (closeAll) await closeAll(a)
-    await notify(a.user, 'risk', `${a.code} breached`, `${reason} was hit at equity ₦${Math.round(a.equity).toLocaleString('en-NG')}. The account is closed under the rules. You can start a new challenge any time.`, { email: { cta: 'View account', link: `/dashboard/accounts/${a.code}` } })
+    await notify(a.user, 'risk', `${a.code} breached`, `${reason} was hit at equity ₦${Math.round(a.equity).toLocaleString('en-NG')}. The account is closed under the rules. You can start a new challenge any time.`, { email: { kind: 'breach', priority: 2, tone: 'red', badge: 'Account closed', subject: `${a.code} hit its drawdown limit`, title: `${a.code} is closed`, details: [['Account', a.code], ['Reason', reason], ['Equity at close', `₦${Math.round(a.equity).toLocaleString('en-NG')}`]], body: 'The account is closed under the challenge rules. It happens to every trader at some point: start a fresh challenge when you are ready.', cta: 'Start a new challenge', link: '/dashboard/new-challenge' } })
     return { status: 'breached', event }
   }
 
@@ -119,6 +120,6 @@ async function advancePhase(a, now) {
   const title = { phase1: 'Phase 1 Passed', phase2: 'Phase 2 Passed · Funded Trader', 'one-step': '1 Step Passed · Funded Trader' }[step] || (next === 'funded' ? 'Funded Trader' : 'Phase Passed')
   let cert = await Certificate.findOne({ account: a._id, 'meta.step': step }).select('code').lean()
   if (!cert) cert = await Certificate.create({ code: certCode(), user: a.user, account: a._id, kind, title, amount: a.size, displayName: displayName(user), meta: { model: a.model, market: a.market, step, accountCode: a.code, target: passedTarget } })
-  await notify(a.user, 'phase', next === 'funded' ? `${a.code} is funded` : `${a.code} passed Phase 1`, `${next === 'funded' ? 'Congratulations, you are a Cera Funded trader. Your first payout opens 14 days from now once you are 10% in profit.' : `Phase 2 starts now with a ${Math.round((a.rules.target || 0.08) * 100)}% target.`} Your certificate of achievement (${cert.code}) is in Certificates.`, { email: { subject: next === 'funded' ? `You're funded: ${a.code} 🎉` : `${a.code} passed Phase 1 🎉`, cta: 'Get your certificate', link: '/dashboard/certificates' } })
+  await notify(a.user, 'phase', next === 'funded' ? `${a.code} is funded` : `${a.code} passed Phase 1`, `${next === 'funded' ? 'Congratulations, you are a Cera Funded trader. Your first payout opens 14 days from now once you are 10% in profit.' : `Phase 2 starts now with a target of ${Math.round((a.rules.target || 0.08) * 100)}%.`} Your certificate of achievement (${cert.code}) is in Certificates.`, { email: { kind: 'pass', priority: 1, badge: title, subject: next === 'funded' ? `You're funded: ${a.code} 🎉` : `${a.code} passed Phase 1 🎉`, title: next === 'funded' ? 'Congratulations, you are funded! 🎉' : 'You passed Phase 1! 🎉', body: next === 'funded' ? 'You passed your evaluation and you are now a Cera Funded trader. Your first payout opens 14 days from now once you are 10% in profit. Your funded MT5 login is on its way.' : `Phase 2 starts now with a target of ${Math.round((a.rules.target || 0.08) * 100)}%. Your new MT5 login for Phase 2 is on its way.`, details: [['Account', a.code], ['Challenge', `${{ 'two-step': '2 Step', 'one-step': '1 Step', instant: 'Instant' }[a.model] || a.model} · ₦${a.size.toLocaleString('en-NG')}`], ['Certificate', cert.code]], cta: 'Get my certificate', link: '/dashboard/certificates', note: 'Share your certificate: it has a QR code anyone can scan to check it is real.' } })
   return next === 'funded' ? 'funded' : 'phase2'
 }

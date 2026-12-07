@@ -14,7 +14,7 @@ import Legal from './pages/Legal'
 import NotFound from './pages/NotFound'
 import MediaKit from './pages/MediaKit'
 import Verify from './pages/Verify'
-import { Login, Signup, Forgot, ResetPassword } from './pages/auth/Auth'
+import { Login, Signup, Forgot, ResetPassword, VerifyEmail } from './pages/auth/Auth'
 import DashLayout from './pages/dash/DashLayout'
 import { RequireAuth } from './lib/auth'
 
@@ -91,6 +91,7 @@ export default function App() {
         <Route path="signup" element={<Signup />} />
         <Route path="forgot-password" element={<Forgot />} />
         <Route path="reset-password" element={<ResetPassword />} />
+        <Route path="verify-email" element={<VerifyEmail />} />
         <Route path="dashboard" element={<RequireAuth><DashLayout /></RequireAuth>}>
           <Route index element={<Overview />} />
           <Route path="accounts" element={<Accounts />} />

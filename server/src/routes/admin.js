@@ -13,7 +13,7 @@ import { linkMt5, syncAccount, addSlots, recycleSlot, poolSummary, provider, bri
 import { Mt5Slot } from '../models/index.js'
 import { notify } from '../services/risk.js'
 import { emailSettingsView, saveEmailSettings } from '../services/settings.js'
-import { sendMail, siteUrl } from '../services/mailer.js'
+import { queueMail, siteUrl, mailStats, PRIORITY } from '../services/mailer.js'
 import { paymentSettingsView, savePaymentSettings, saveCatalog, resetCatalog, catalogMeta, loadSettings, SettingModels } from '../services/settings.js'
 import { paykassaTest } from '../services/paykassa.js'
 
@@ -39,7 +39,7 @@ r.post('/users/:id/kyc', h(async (req, res) => {
   if (!u) throw notFound()
   u.kyc = { ...u.kyc?.toObject?.(), status: d.status, note: d.note, reviewedAt: new Date() }
   await u.save()
-  await notify(u._id, 'kyc', d.status === 'approved' ? 'KYC approved' : 'KYC needs another look', d.status === 'approved' ? 'Withdrawals are now unlocked.' : d.note || 'Please resubmit your documents.', { email: { subject: d.status === 'approved' ? 'Your identity is verified' : 'Your KYC needs another look', cta: d.status === 'approved' ? 'Go to payouts' : 'Resubmit KYC', link: d.status === 'approved' ? '/dashboard/payouts' : '/dashboard/kyc' } })
+  await notify(u._id, 'kyc', d.status === 'approved' ? 'KYC approved' : 'KYC needs another look', d.status === 'approved' ? 'Withdrawals are now unlocked.' : d.note || 'Please resubmit your documents.', { email: { kind: 'kyc', priority: 2, tone: d.status === 'approved' ? 'green' : 'amber', badge: d.status === 'approved' ? 'Verified' : 'Action needed', subject: d.status === 'approved' ? 'Your identity is verified' : 'Your KYC needs another look', title: d.status === 'approved' ? 'You are verified ✅' : 'Please resubmit your KYC', body: d.status === 'approved' ? 'Your identity check is approved. Withdrawals are now unlocked on all your funded accounts.' : `We could not approve your documents yet.${d.note ? `\n\nWhat to fix: ${d.note}` : ''}`, cta: d.status === 'approved' ? 'Go to payouts' : 'Resubmit KYC', link: d.status === 'approved' ? '/dashboard/payouts' : '/dashboard/kyc' } })
   res.json({ kyc: u.kyc })
 }))
 
@@ -70,7 +70,7 @@ r.post('/payouts/:ref/:action', h(async (req, res) => {
     // commission withdrawal: no account or certificate, the amount is already reserved from the affiliate balance
     p.status = 'approved'
     p.timeline.push({ status: 'approved', at: now })
-    await notify(p.user, 'payout', 'Commission withdrawal approved', `₦${p.amount.toLocaleString('en-NG')} is approved and will be sent shortly.`, { email: { cta: 'View withdrawals', link: '/dashboard/affiliate' } })
+    await notify(p.user, 'payout', 'Commission withdrawal approved', `₦${p.amount.toLocaleString('en-NG')} is approved and will be sent shortly.`, { email: { kind: 'payout', priority: 1, badge: 'Commission approved', title: 'Commission withdrawal approved', details: [['Amount', `₦${p.amount.toLocaleString('en-NG')}`], ['Reference', p.reference]], body: 'Your commission withdrawal is approved and will be sent shortly.', cta: 'View withdrawals', link: '/dashboard/affiliate' } })
   } else if (action === 'approve' && p.status === 'review') {
     const a = await TradingAccount.findById(p.account)
     if (!a || a.status !== 'active') throw bad(`This account is ${a?.status || 'missing'}, so the payout cannot be approved`)
@@ -87,15 +87,15 @@ r.post('/payouts/:ref/:action', h(async (req, res) => {
     p.status = 'approved'
     p.certificate = cert.code
     p.timeline.push({ status: 'approved', at: now })
-    await notify(p.user, 'payout', 'Payout approved', `₦${p.amount.toLocaleString('en-NG')} is approved. Certificate ${cert.code} is in your dashboard.`, { email: { subject: `Payout approved: ₦${p.amount.toLocaleString('en-NG')}`, cta: 'See your payout certificate', link: '/dashboard/certificates' } })
+    await notify(p.user, 'payout', 'Payout approved', `₦${p.amount.toLocaleString('en-NG')} is approved. Certificate ${cert.code} is in your dashboard.`, { email: { kind: 'payout', priority: 1, badge: 'Payout approved', subject: `Payout approved: ₦${p.amount.toLocaleString('en-NG')} 💸`, title: 'Your payout is approved 💸', body: 'Your profit share passed review and is being sent now. Your payout certificate is ready to share.', details: [['Amount', `₦${p.amount.toLocaleString('en-NG')}`], ['Account', a.code], ['Certificate', cert.code]], cta: 'See my payout certificate', link: '/dashboard/certificates' } })
   } else if (action === 'paid' && p.status === 'approved') {
     p.status = 'paid'
     p.timeline.push({ status: 'paid', at: now, note: req.body?.note })
-    await notify(p.user, 'payout', p.kind === 'affiliate' ? 'Commission sent' : 'Payout sent', `₦${p.amount.toLocaleString('en-NG')} is on its way to your ${p.method.type === 'bank' ? p.method.bankName : 'USDT wallet'}.`, { email: { cta: 'View payouts', link: p.kind === 'affiliate' ? '/dashboard/affiliate' : '/dashboard/payouts' } })
+    await notify(p.user, 'payout', p.kind === 'affiliate' ? 'Commission sent' : 'Payout sent', `₦${p.amount.toLocaleString('en-NG')} is on its way to your ${p.method.type === 'bank' ? p.method.bankName : 'USDT wallet'}.`, { email: { kind: 'payout', priority: 1, badge: 'Money sent', title: p.kind === 'affiliate' ? 'Your commission is on its way' : 'Your payout is on its way 🎉', body: 'The transfer has been made. Bank transfers usually land within minutes; some banks take a few hours.', details: [['Amount', `₦${p.amount.toLocaleString('en-NG')}`], ['Sent to', p.method.type === 'bank' ? `${p.method.bankName}${p.method.accountNumber ? ` ••••${String(p.method.accountNumber).slice(-4)}` : ''}` : 'USDT wallet']], cta: 'View payouts', link: p.kind === 'affiliate' ? '/dashboard/affiliate' : '/dashboard/payouts' } })
   } else if (action === 'reject' && ['review', 'approved'].includes(p.status)) {
     p.status = 'rejected'
     p.timeline.push({ status: 'rejected', at: now, note: req.body?.note })
-    await notify(p.user, 'payout', 'Payout rejected', req.body?.note || 'Please contact support for details.', { email: { cta: 'Contact support', link: '/dashboard/support' } })
+    await notify(p.user, 'payout', 'Payout rejected', req.body?.note || 'Please contact support for details.', { email: { kind: 'payout', priority: 1, tone: 'red', badge: 'Payout not approved', title: 'Your payout was not approved', body: req.body?.note ? `Reason: ${req.body.note}` : 'Please contact support for the details.', details: [['Amount', `₦${p.amount.toLocaleString('en-NG')}`]], cta: 'Contact support', link: '/dashboard/support' } })
   } else throw bad(`Cannot ${action} a payout that is ${p.status}`)
   await p.save()
   res.json({ payout: p })
@@ -274,19 +274,20 @@ r.put('/promos/:id', h(async (req, res) => {
 r.delete('/promos/:id', h(async (req, res) => { await PromoCode.deleteOne({ _id: req.params.id }); resetBannerCache(); res.json({ ok: true }) }))
 
 /* ---------- Email (Brevo) ---------- */
-r.get('/settings/email', h(async (req, res) => res.json(emailSettingsView())))
+r.get('/settings/email', h(async (req, res) => res.json({ ...emailSettingsView(), stats: await mailStats() })))
 r.put('/settings/email', h(async (req, res) => {
-  const d = parse(z.object({ apiKey: z.string().max(200).optional(), senderEmail: z.union([z.literal(''), z.string().email()]).optional(), senderName: z.string().max(60).optional(), replyTo: z.union([z.literal(''), z.string().email()]).optional(), siteUrl: z.string().max(100).optional(), clear: z.boolean().optional() }), req.body)
+  const d = parse(z.object({ apiKey: z.string().max(200).optional(), senderEmail: z.union([z.literal(''), z.string().email()]).optional(), senderName: z.string().max(60).optional(), replyTo: z.union([z.literal(''), z.string().email()]).optional(), siteUrl: z.string().max(100).optional(), dailyLimit: z.number().int().min(10).max(1_000_000).optional(), clear: z.boolean().optional() }), req.body)
   const view = await saveEmailSettings(d, req.user.email)
   console.log(`[settings] email updated by ${req.user.email}: ${view.live ? 'on' : 'off'}`)
-  res.json(view)
+  res.json({ ...view, stats: await mailStats() })
 }))
 // sends a sample to the admin's own address
 r.post('/settings/email/test', h(async (req, res) => {
-  const out = await sendMail({ to: req.user.email, name: req.user.firstName, subject: 'Cera Funded test email', title: 'Email is working',
-    body: `This is a test from Admin > Email. If you can read this, traders will get their emails: welcome, password reset, payment confirmed, MT5 login, step passed with certificate, payouts and KYC.`,
-    cta: 'Open Cera Funded', link: siteUrl('/dashboard') })
-  res.json(out.ok ? { ok: true, message: `Sent to ${req.user.email}. Check the inbox (and spam the first time).` } : { ok: false, message: out.error })
+  const out = await queueMail({ kind: 'test', priority: PRIORITY.critical, dedupeMinutes: 0, user: req.user._id, to: req.user.email, name: req.user.firstName, subject: 'Cera Funded test email',
+    badge: 'Test', title: 'Email is working ✅', intro: `Hi ${req.user.firstName},`,
+    body: 'This is a test from Admin > Email. Traders now get their emails: welcome and verification, password reset, payment confirmed, MT5 login, step passed with certificate, payouts and KYC.',
+    details: [['Sent from', 'Admin > Email'], ['Counts toward today', 'Yes, 1 email']], cta: 'Open Cera Funded', link: siteUrl('/dashboard') })
+  res.json(out.status === 'sent' ? { ok: true, message: `Sent to ${req.user.email}. Check the inbox (and spam the first time).` } : { ok: false, message: out.status === 'queued' ? `Held back: ${out.reason}. It goes out automatically when there is room.` : out.reason || 'Not sent' })
 }))
 
 /* ---------- KYC review ---------- */

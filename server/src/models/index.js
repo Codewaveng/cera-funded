@@ -22,6 +22,9 @@ const UserSchema = new Schema({
   lastName: { type: String, required: true, trim: true },
   country: { type: String, default: 'NG' },
   phone: String,
+  // email confirmed through the link in the welcome email (accounts made before this feature count as confirmed)
+  emailVerified: { type: Boolean, default: false },
+  emailVerifiedAt: Date,
   role: { type: String, enum: ['trader', 'affiliate_manager', 'admin'], default: 'trader' },
   // Pro affiliate: assigned by an affiliate manager or admin. Gets custom codes, own rate and full tracking.
   affiliate: {
@@ -315,6 +318,24 @@ const PromoCodeSchema = new Schema({
   createdBy: String,
 }, { timestamps: true })
 export const PromoCode = model('PromoCode', PromoCodeSchema)
+// Every email Cera sends or holds back (services/mailer.js): the log behind Admin > Email and the queue used when
+// the daily Brevo limit is reached. Kept 30 days.
+const EmailOutSchema = new Schema({
+  kind: { type: String, index: true }, // verify, reset, purchase, mt5, pass, payout, kyc, ...
+  priority: { type: Number, default: 2 }, // 0 critical, 1 high, 2 normal, 3 low
+  user: { type: Types.ObjectId, ref: 'User', index: true },
+  to: String,
+  subject: String,
+  payload: { type: Schema.Types.Mixed, select: false }, // the message, kept while queued
+  status: { type: String, enum: ['sent', 'queued', 'skipped', 'failed'], index: true },
+  reason: String,
+  messageId: String,
+  sentAt: Date,
+}, { timestamps: true })
+EmailOutSchema.index({ createdAt: 1 }, { expireAfterSeconds: 30 * 86400 })
+export const EmailOut = model('EmailOut', EmailOutSchema)
+// emails sent per UTC day, shared by every server, so the Brevo daily limit is never crossed
+export const EmailDay = model('EmailDay', new Schema({ _id: String, sent: { type: Number, default: 0 } }, { timestamps: true }))
 export const JournalNote = model('JournalNote', JournalNoteSchema)
 export const Ticket = model('Ticket', TicketSchema)
 export const AccountGrant = model('AccountGrant', AccountGrantSchema)

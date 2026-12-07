@@ -189,7 +189,7 @@ export async function assignSlot(acct, onlyId) {
     acct.status = 'active'
     acct.history.push({ at: new Date(), event: 'mt5-assigned', note: `${slot.server} ${slot.login}` })
     await acct.save()
-    await notify(acct.user, 'account', `${acct.code} MT5 login is ready`, `Exness server ${slot.server}, login ${slot.login}. Your password is on the account page. Log in to MT5 and start trading.`, { email: { subject: `Your MT5 login for ${acct.code} is ready`, cta: 'See my login', link: `/dashboard/accounts/${acct.code}` } })
+    await notify(acct.user, 'account', `${acct.code} MT5 login is ready`, `Exness server ${slot.server}, login ${slot.login}. Your password is on the account page. Log in to MT5 and start trading.`, { email: { kind: 'mt5', priority: 1, badge: 'Login ready', subject: `Your MT5 login for ${acct.code} is ready`, title: 'Your MT5 login is ready 🚀', body: 'Open MetaTrader 5, choose File > Login to Trade Account, and use the details below. Your password is on your account page.', details: [['Account', acct.code], ['Broker server', slot.server], ['MT5 login', slot.login], ['Password', 'On your account page']], cta: 'See my login and rules', link: `/dashboard/accounts/${acct.code}`, note: 'For your security we never send passwords by email.' } })
     return true
   }
   return false

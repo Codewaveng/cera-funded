@@ -6,7 +6,7 @@ import { User } from '../models/index.js'
 import { config } from '../config.js'
 import { h, parse, bad, issueToken, clearToken, auth, referral, HttpError } from '../lib/http.js'
 import { findReferrer } from '../services/affiliates.js'
-import { sendMail, siteUrl, mailLive } from '../services/mailer.js'
+import { queueMail, siteUrl, mailLive, sendWelcomeVerify, PRIORITY } from '../services/mailer.js'
 
 const r = Router()
 const limiter = rateLimit({ windowMs: 15 * 60e3, limit: 30, standardHeaders: true, legacyHeaders: false })
@@ -32,9 +32,7 @@ r.post('/signup', limiter, h(async (req, res) => {
     role: config.admins.includes(d.email.toLowerCase()) ? 'admin' : 'trader',
   })
   issueToken(res, user)
-  sendMail({ to: user.email, name: user.firstName, subject: 'Welcome to Cera Funded', title: `Welcome, ${user.firstName}`,
-    body: `Your Cera Funded account is ready.\n\nPick a 1 Step or 2 Step challenge, pay in naira, and get your MetaTrader 5 login in minutes. One rule: a trailing drawdown. Pass a step and you get a certificate of achievement.`,
-    cta: 'Start a challenge', link: siteUrl('/dashboard/new-challenge') }).catch(() => {})
+  sendWelcomeVerify(user).catch(() => {}) // welcome + confirm your email, one message
   res.status(201).json({ user: user.toPublic() })
 }))
 
@@ -62,13 +60,35 @@ r.post('/forgot', limiter, h(async (req, res) => {
     const token = jwt.sign({ sub: String(user._id), purpose: 'reset', pw: pwMark(user.passwordHash) }, config.jwtSecret, { expiresIn: '30m' })
     const link = siteUrl(`/reset-password?token=${encodeURIComponent(token)}`)
     if (mailLive()) {
-      sendMail({ to: user.email, name: user.firstName, subject: 'Reset your Cera Funded password', title: 'Reset your password',
-        body: `Hi ${user.firstName},\n\nSomeone (hopefully you) asked to reset your Cera Funded password. The link works for 30 minutes.\n\nIf you didn't ask for this, ignore this email; your password stays the same.`,
-        cta: 'Choose a new password', link }).then((sent) => { if (!sent.ok) console.warn('[auth] reset email not sent:', sent.error) })
+      queueMail({ kind: 'reset', priority: PRIORITY.critical, dedupeMinutes: 1, user: user._id, to: user.email, name: user.firstName, subject: 'Reset your Cera Funded password',
+        badge: 'Security', title: 'Reset your password', intro: `Hi ${user.firstName},`, tone: 'amber',
+        body: 'Someone (hopefully you) asked to reset your Cera Funded password. Click below to choose a new one.',
+        cta: 'Choose a new password', link, note: "This link works for 30 minutes and only once. If you didn't ask for this, ignore this email: your password stays the same." })
+        .then((s) => { if (s.status !== 'sent') console.warn('[auth] reset email', s.status, s.reason || '') })
     }
     if (!config.isProd) out.devResetToken = token
   }
   res.json(out)
+}))
+
+// Confirm the email address from the link in the welcome email.
+r.post('/verify-email', limiter, h(async (req, res) => {
+  const d = parse(z.object({ token: z.string().min(10) }), req.body)
+  const jwt = (await import('jsonwebtoken')).default
+  let p
+  try { p = jwt.verify(d.token, config.jwtSecret) } catch { throw bad('This link has expired. Log in and ask for a new one.') }
+  if (p.purpose !== 'verify') throw bad('Invalid link')
+  const u = await User.findById(p.sub)
+  if (!u || u.email !== p.em) throw bad('This link is for a different email address. Log in and ask for a new one.')
+  if (!u.emailVerified) { u.emailVerified = true; u.emailVerifiedAt = new Date(); await u.save() }
+  res.json({ ok: true, email: u.email })
+}))
+// Send the welcome / confirm email again (logged in, a few times an hour at most).
+const resendLimiter = rateLimit({ windowMs: 60 * 60e3, limit: 3, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many requests. Try again in an hour.' } })
+r.post('/resend-verification', auth, resendLimiter, h(async (req, res) => {
+  if (req.user.emailVerified) return res.json({ ok: true, already: true })
+  const out = await sendWelcomeVerify(req.user)
+  res.json({ ok: out.status === 'sent' || out.status === 'queued', status: out.status })
 }))
 
 r.post('/reset', limiter, h(async (req, res) => {

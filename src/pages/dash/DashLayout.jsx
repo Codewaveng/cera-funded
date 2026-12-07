@@ -21,7 +21,29 @@ class PageBoundary extends Component {
 import { AnimatePresence, motion } from 'framer-motion'
 import { LayoutGrid, Layers, PlusCircle, CandlestickChart, NotebookPen, CalendarDays, Wallet, Users, Trophy, Award, ShieldCheck, Bell, Settings, LogOut, Menu, X, LifeBuoy, Gift } from 'lucide-react'
 import Logo from '../../components/Logo'
+import { post } from '../../lib/api'
 import { promoBanner } from '../../data/plans'
+
+// Shown until the trader confirms their email from the welcome email.
+function VerifyBanner() {
+  const { user } = useAuth()
+  const [state, setState] = useState('')
+  if (!user || user.emailVerified !== false) return null
+  const resend = async () => {
+    setState('sending')
+    try { const r = await post('/auth/resend-verification'); setState(r.already ? 'done' : 'sent') } catch (e) { setState(e.message) }
+  }
+  return (
+    <div className="mx-auto mb-5 flex max-w-[1240px] flex-wrap items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-[13.5px] text-amber-900">
+      <span className="text-lg">✉️</span>
+      <span className="min-w-0 flex-1"><b>Confirm your email.</b> We sent a link to <b>{user.email}</b>. It makes sure your MT5 logins, certificates and payout updates reach you.</span>
+      {state === 'sent' ? <span className="font-semibold text-emerald-700">Sent. Check your inbox (and spam).</span>
+        : state === 'done' ? <span className="font-semibold text-emerald-700">Already confirmed. Refresh the page.</span>
+        : <button disabled={state === 'sending'} onClick={resend} className="btn btn-sm btn-ghost border border-amber-300 bg-white font-semibold">{state === 'sending' ? 'Sending…' : 'Resend email'}</button>}
+      {state && !['sending', 'sent', 'done'].includes(state) && <span className="w-full text-[12.5px] text-red-700">{state}</span>}
+    </div>
+  )
+}
 
 const GROUPS = [
   [null, [['/dashboard', 'Trader Desk', LayoutGrid, true], ['/dashboard/accounts', 'Accounts', Layers], ['/dashboard/new-challenge', 'Buy challenge', PlusCircle]]],
@@ -123,6 +145,7 @@ export default function DashLayout() {
           </div>
         </header>
         <main className="px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+          <VerifyBanner />
           <motion.div key={pathname} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }} className={`mx-auto ${pathname === '/dashboard/terminal' ? 'max-w-[1600px]' : 'max-w-[1240px]'}`}>
             <Suspense fallback={<div className="grid min-h-[50vh] place-items-center"><span className="h-6 w-6 animate-spin rounded-full border-2 border-brand-500 border-t-transparent" /></div>}>
               <PageBoundary path={pathname}><Outlet /></PageBoundary>

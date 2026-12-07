@@ -732,13 +732,47 @@ function Discounts() {
   )
 }
 
+/* ---------- Email usage: today against the daily limit, and the latest emails ---------- */
+const MAIL_KIND = { verify: 'Welcome + verify', reset: 'Password reset', purchase: 'Payment confirmed', mt5: 'MT5 login', pass: 'Step passed', payout: 'Payout', kyc: 'KYC', breach: 'Account closed', security: 'Password changed', test: 'Test' }
+function EmailUsage({ s, onRefresh }) {
+  if (!s) return null
+  const pct = Math.min(100, Math.round((s.today / Math.max(1, s.limit)) * 100))
+  const tone = pct >= 95 ? 'bg-red-500' : pct >= 80 ? 'bg-amber-500' : 'bg-brand-500'
+  return (
+    <>
+      <Panel title="Today" action={<button onClick={onRefresh} className="btn btn-sm btn-ghost"><RefreshCw size={14} />Refresh</button>}>
+        <div className="flex items-end justify-between"><div className="num text-[30px] font-black">{s.today}<span className="text-[16px] font-semibold text-ink-4"> / {s.limit}</span></div><div className="text-[12.5px] text-ink-4">resets at midnight UTC (1am in Nigeria)</div></div>
+        <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-mist"><div className={`h-full rounded-full ${tone}`} style={{ width: `${pct}%` }} /></div>
+        <div className="mt-3 grid grid-cols-3 gap-2 text-center text-[12.5px]">
+          <div className="rounded-xl bg-mist p-2"><div className="num text-[17px] font-black">{s.queued}</div>waiting (sent when there's room)</div>
+          <div className="rounded-xl bg-mist p-2"><div className="num text-[17px] font-black">{s.skippedToday}</div>skipped (low priority)</div>
+          <div className="rounded-xl bg-mist p-2"><div className={`num text-[17px] font-black ${s.failedToday ? 'text-red-600' : ''}`}>{s.failedToday}</div>failed today</div>
+        </div>
+        <p className="mt-3 text-[12px] leading-relaxed text-ink-4">Verification and password reset always come first. Payments, MT5 logins, passes and payouts go out until the limit, then wait for the next day. KYC and security notices stop at 95%.</p>
+      </Panel>
+      <Panel title="Latest emails" pad={false}>
+        <div className="max-h-[360px] overflow-y-auto">
+          {(s.recent || []).map((m, i) => (
+            <div key={i} className="flex items-center gap-3 border-b border-line/70 px-4 py-2.5 text-[13px] last:border-0">
+              <Pill tone={m.status === 'sent' ? 'green' : m.status === 'queued' ? 'amber' : m.status === 'failed' ? 'red' : 'gray'}>{m.status}</Pill>
+              <div className="min-w-0 flex-1"><div className="truncate font-semibold">{MAIL_KIND[m.kind] || m.kind} · <span className="font-normal text-ink-3">{m.to}</span></div>{m.reason && m.status !== 'sent' && <div className="truncate text-[12px] text-ink-4">{m.reason}</div>}</div>
+              <div className="shrink-0 text-[12px] text-ink-4">{when(m.at)}</div>
+            </div>
+          ))}
+          {!s.recent?.length && <div className="px-4 py-8 text-center text-[13px] text-ink-4">No emails yet.</div>}
+        </div>
+      </Panel>
+    </>
+  )
+}
+
 /* ---------- Email (Brevo): API key, sender, test ---------- */
 function Email() {
   const e = useLoad('/admin/settings/email')
   const [f, setF] = useState(null)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState(null)
-  useEffect(() => { if (e.data) setF({ senderEmail: e.data.senderEmail || 'no-reply@cera.ng', senderName: e.data.senderName || 'Cera Funded', replyTo: e.data.replyTo || '', siteUrl: e.data.siteUrl || 'https://cera.ng', apiKey: '' }) }, [e.data])
+  useEffect(() => { if (e.data) setF({ senderEmail: e.data.senderEmail || 'no-reply@cera.ng', senderName: e.data.senderName || 'Cera Funded', replyTo: e.data.replyTo || '', siteUrl: e.data.siteUrl || 'https://cera.ng', dailyLimit: String(e.data.dailyLimit || 300), apiKey: '' }) }, [e.data])
   if (!f) return <div className="card p-10 text-center text-ink-4">{e.err || 'Loading…'}</div>
   const d = e.data
   const save = async (body, ok) => { setBusy(true); setMsg(null); try { await put('/admin/settings/email', body); setF((x) => ({ ...x, apiKey: '' })); e.reload(); setMsg({ ok: true, t: ok }) } catch (x) { setMsg({ ok: false, t: x.message }) } finally { setBusy(false) } }
@@ -746,7 +780,7 @@ function Email() {
   return (
     <div className="grid gap-6 xl:grid-cols-[1.1fr_1fr]">
       <Panel title="Email (Brevo)" action={<Pill tone={d.live ? 'green' : 'amber'}>{d.live ? 'sending' : 'not set up'}</Pill>}>
-        <form autoComplete="off" onSubmit={(ev) => { ev.preventDefault(); save({ senderEmail: f.senderEmail, senderName: f.senderName, replyTo: f.replyTo, siteUrl: f.siteUrl, ...(f.apiKey.trim() ? { apiKey: f.apiKey } : {}) }, 'Email settings saved') }} className="space-y-3">
+        <form autoComplete="off" onSubmit={(ev) => { ev.preventDefault(); save({ senderEmail: f.senderEmail, senderName: f.senderName, replyTo: f.replyTo, siteUrl: f.siteUrl, dailyLimit: Number(f.dailyLimit) || 300, ...(f.apiKey.trim() ? { apiKey: f.apiKey } : {}) }, 'Email settings saved') }} className="space-y-3">
           <label className="block text-[13px] font-medium">Brevo API key {d.hasKey && <span className="font-normal text-ink-4">(saved key ends in <b className="font-mono text-ink-2">…{d.keyEnd}</b>; leave blank to keep it)</span>}
             {/* a plain text box shown as dots: browsers don't auto-fill saved passwords into it */}
             <input type="text" name="brevo-api-key" autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} data-lpignore="true" data-1p-ignore="true" data-form-type="other"
@@ -760,7 +794,11 @@ function Email() {
             <label className="block text-[13px] font-medium">Sender name<input value={f.senderName} maxLength={60} onChange={(x) => setF({ ...f, senderName: x.target.value })} className="input mt-1" /></label>
           </div>
           <label className="block text-[13px] font-medium">Replies go to <span className="font-normal text-ink-4">(optional, e.g. support@cera.ng)</span><input type="email" value={f.replyTo} onChange={(x) => setF({ ...f, replyTo: x.target.value })} className="input mt-1" /></label>
-          <label className="block text-[13px] font-medium">Site address for links in emails<input value={f.siteUrl} onChange={(x) => setF({ ...f, siteUrl: x.target.value })} placeholder="https://cera.ng" className="input mt-1" /></label>
+          <div className="grid gap-3 sm:grid-cols-[1fr_160px]">
+            <label className="block text-[13px] font-medium">Site address for links in emails<input value={f.siteUrl} onChange={(x) => setF({ ...f, siteUrl: x.target.value })} placeholder="https://cera.ng" className="input mt-1" /></label>
+            <label className="block text-[13px] font-medium">Daily limit<input type="number" min="10" value={f.dailyLimit} onChange={(x) => setF({ ...f, dailyLimit: x.target.value })} className="input mt-1" /></label>
+          </div>
+          <p className="text-[12px] text-ink-4">Brevo free = 300 emails a day. Raise this only if you upgrade your Brevo plan.</p>
           <div className="flex flex-wrap gap-2">
             <button disabled={busy} className="btn btn-md btn-primary font-bold">{busy ? 'Saving…' : 'Save'}</button>
             {d.live && <button type="button" disabled={busy} onClick={test} className="btn btn-md btn-ghost">Send test email to me</button>}
@@ -770,9 +808,9 @@ function Email() {
           <p className="text-[12.5px] text-ink-4">The key is stored encrypted and never shown again. Emails go out through Brevo's API (works on Render's free plan, which blocks SMTP).</p>
         </form>
       </Panel>
-      <Panel title="Emails Cera sends">
-        <p className="text-[13px] leading-relaxed text-ink-3">Welcome · password reset · payment confirmed · MT5 login ready · step passed with certificate · account breached · payout approved, sent or rejected · commission withdrawals · KYC approved or rejected · password changed.</p>
-      </Panel>
+      <div className="space-y-6">
+        <EmailUsage s={d.stats} onRefresh={e.reload} />
+      </div>
     </div>
   )
 }

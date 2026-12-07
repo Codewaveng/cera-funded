@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../lib/auth'
 import { post } from '../../lib/api'
@@ -144,6 +144,28 @@ export function Signup() {
         </label>
         <button disabled={busy} className="btn btn-lg btn-primary w-full">{busy ? 'Creating account' : 'Create account'} <ArrowRight size={18} /></button>
       </form>
+    </AuthLayout>
+  )
+}
+
+// The link in the welcome email lands here and confirms the address.
+export function VerifyEmail() {
+  const [params] = useSearchParams()
+  const { user, refresh } = useAuth()
+  const [state, setState] = useState({ busy: true, ok: false, err: '' })
+  useEffect(() => {
+    const token = params.get('token') || ''
+    post('/auth/verify-email', { token })
+      .then(() => { setState({ busy: false, ok: true, err: '' }); refresh?.().catch?.(() => {}) })
+      .catch((x) => setState({ busy: false, ok: false, err: x.message }))
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <AuthLayout title={state.busy ? 'Confirming your email…' : state.ok ? 'Email confirmed ✅' : 'Link not valid'}
+      sub={state.busy ? 'One moment.' : state.ok ? 'Thanks! Your MT5 logins, certificates and payout updates will come to this address.' : state.err}
+      foot={<Link to={user ? '/dashboard' : '/login'} className="font-medium text-brand-600 hover:underline">{user ? 'Go to my dashboard →' : 'Log in →'}</Link>}>
+      {!state.busy && (state.ok
+        ? <Link to={user ? '/dashboard/new-challenge' : '/login'} className="btn btn-lg btn-primary w-full font-bold">{user ? 'Pick my first challenge' : 'Log in'}</Link>
+        : <p className="text-[14px] text-ink-3">Log in and use <b>Resend email</b> on your dashboard to get a fresh link.</p>)}
     </AuthLayout>
   )
 }
