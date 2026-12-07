@@ -21,6 +21,7 @@ import { startCryptoEngine } from './services/crypto.js'
 import { startForexSync } from './services/forex.js'
 import { loadSettings, startSettingsRefresh } from './services/settings.js'
 import { startBankTransferSweep } from './services/alatpay.js'
+import { ensureDefaultPromo } from './services/promos.js'
 
 const app = express()
 app.set('trust proxy', 1)
@@ -88,6 +89,7 @@ async function main() {
   await connectDb()
   await loadSettings() // payment settings from Admin > Payments, then kept fresh
   startSettingsRefresh()
+  await ensureDefaultPromo()
   await startFeed()
   // the PC forex worker (FOREX_WORKER=true) leaves crypto to the Render server, so it is never run twice
   if (process.env.FOREX_WORKER !== 'true') { startCryptoEngine(); startBankTransferSweep() }

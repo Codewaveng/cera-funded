@@ -73,8 +73,12 @@ export let FROM_PRICE = Math.min(...Object.values(PRICES).flatMap((p) => Object.
  * Apply the admin's catalogue (Admin > Plans) on top of the defaults. Changes the shared objects in place, so every
  * page and the server see the same sizes, prices and details. catalog = { sizes: [n], models: { key: { prices: {size: price}, name, tag, short, blurb, targets, drawdown, split, leverage } } }
  */
+// the discount code shown in the site banner ({ code, percent } or null), set from the catalogue
+let bannerPromo = null
+export const promoBanner = () => bannerPromo
 export function applyCatalog(catalog) {
   if (!catalog || typeof catalog !== 'object') return
+  bannerPromo = catalog.promo && catalog.promo.code ? { code: catalog.promo.code, percent: catalog.promo.percent } : null
   const sizes = Array.isArray(catalog.sizes) ? catalog.sizes.map(Number).filter((n) => Number.isFinite(n) && n >= 1000).sort((a, b) => a - b) : null
   if (sizes?.length) SIZES.splice(0, SIZES.length, ...[...new Set(sizes)])
   for (const k of Object.keys(DEFAULT_DETAILS)) {

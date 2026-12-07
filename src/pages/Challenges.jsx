@@ -7,7 +7,7 @@ import { Reveal, Stagger, item } from '../components/motion'
 import { CtaBand } from '../components/sections'
 import FaqList from '../components/FaqList'
 import { FAQ } from '../data/faq'
-import { MARKET_PLANS, SIZES, fmtSize, fmtMoney, sizeRange, maxSize } from '../data/plans'
+import { MARKET_PLANS, SIZES, fmtSize, fmtMoney, sizeRange, maxSize, promoBanner } from '../data/plans'
 
 const ORDER = ['two-step', 'one-step']
 const COMPARE = [
@@ -39,7 +39,7 @@ export default function Challenges() {
       <section className="bg-mist/60 py-20 sm:py-28">
         <div className="wrap">
           <div className="flex flex-col justify-between gap-6 md:flex-row md:items-end">
-            <SectionHead eyebrow="Price list" title="Every size, every plan." sub="List prices in naira. Launch code CERA20 takes 20% off at checkout." />
+            <SectionHead eyebrow="Price list" title="Every size, every plan." sub={`List prices in naira.${promoBanner() ? ` Code ${promoBanner().code} takes ${promoBanner().percent}% off at checkout.` : ''}`} />
           </div>
           <Reveal delay={0.1} className="mt-10 overflow-x-auto rounded-2xl border border-line bg-white">
             <table className="w-full min-w-[640px] text-[15px]">

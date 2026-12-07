@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { Menu, X, ArrowUpRight } from 'lucide-react'
 import Logo from './Logo'
 import { useAuth } from '../lib/auth'
+import { promoBanner } from '../data/plans'
 
 export const NAV = [
   { to: '/challenges', label: 'Challenges' },
@@ -34,13 +35,15 @@ export default function Navbar() {
 
   return (
     <header className="fixed inset-x-0 top-0 z-50">
-      <div className="hidden bg-ink text-white sm:block">
-        <div className="wrap flex h-9 items-center justify-center gap-2 text-[13px]">
-          <span className="chip bg-lime px-2 py-0.5 text-[11px] font-semibold text-ink">NEW</span>
-          <span className="text-white/80">Launch offer: 20% off every naira challenge with code <b className="text-white">CERA20</b></span>
-          <Link to="/challenges" className="inline-flex items-center gap-0.5 font-medium text-lime hover:underline">See plans <ArrowUpRight size={14} /></Link>
+      {promoBanner() && (
+        <div className="hidden bg-ink text-white sm:block">
+          <div className="wrap flex h-9 items-center justify-center gap-2 text-[13px]">
+            <span className="chip bg-lime px-2 py-0.5 text-[11px] font-semibold text-ink">NEW</span>
+            <span className="text-white/80">{promoBanner().percent}% off every naira challenge with code <b className="text-white">{promoBanner().code}</b></span>
+            <Link to="/challenges" className="inline-flex items-center gap-0.5 font-medium text-lime hover:underline">See plans <ArrowUpRight size={14} /></Link>
+          </div>
         </div>
-      </div>
+      )}
       <div className={`transition-all duration-300 ${dark ? (scrolled ? 'border-b border-white/10 bg-night/80 backdrop-blur-xl' : 'bg-transparent') : scrolled || open ? 'border-b border-line bg-white/85 backdrop-blur-xl' : 'bg-transparent'}`}>
         <nav className="wrap flex h-16 items-center justify-between">
           <Link to="/" aria-label="Cera Funded home"><Logo dark={dark} /></Link>

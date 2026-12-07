@@ -6,6 +6,7 @@ import { accountCode, watDayKey, purchaseRef } from '../lib/http.js'
 import { rulesFor, firstPhase } from './plans.js'
 import { assignPending } from './forex.js'
 import { notify } from './risk.js'
+import { countUse } from './promos.js'
 
 export const paystackLive = () => Boolean(config.paystack.secret)
 export const DEFAULT_RATE = 10 // % commission for a basic affiliate
@@ -42,6 +43,7 @@ export async function fulfil(purchaseId, paidAmount) {
     await Purchase.updateOne({ _id: p._id }, { $set: { status: 'failed' } })
     throw new Error('Paid amount does not match the order total')
   }
+  if (p.promoCode && p.total > 0) await countUse(p.promoCode)
   const user = await User.findById(p.user)
   const phase = p.grantPhase || firstPhase(p.model)
   const crypto = p.market === 'crypto'

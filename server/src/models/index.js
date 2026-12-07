@@ -300,6 +300,21 @@ const KycFileSchema = new Schema({
   data: { type: Buffer, select: false },
 }, { timestamps: true })
 export const KycFile = model('KycFile', KycFileSchema)
+// Discount codes made in Admin > Discounts (services/promos.js)
+const PromoCodeSchema = new Schema({
+  code: { type: String, required: true, unique: true, uppercase: true, trim: true },
+  percent: { type: Number, required: true, min: 1, max: 95 },
+  active: { type: Boolean, default: true },
+  banner: { type: Boolean, default: false }, // shown in the site's top banner
+  maxUses: { type: Number, default: 0 }, // 0 = unlimited
+  uses: { type: Number, default: 0 },
+  startsAt: Date,
+  expiresAt: Date,
+  lastUsedAt: Date,
+  note: { type: String, maxlength: 200 },
+  createdBy: String,
+}, { timestamps: true })
+export const PromoCode = model('PromoCode', PromoCodeSchema)
 export const JournalNote = model('JournalNote', JournalNoteSchema)
 export const Ticket = model('Ticket', TicketSchema)
 export const AccountGrant = model('AccountGrant', AccountGrantSchema)

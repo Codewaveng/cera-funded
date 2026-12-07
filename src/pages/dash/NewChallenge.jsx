@@ -7,7 +7,7 @@ import QRCode from 'qrcode'
 import { DashTitle, Panel } from './DashLayout'
 import { Segmented } from '../../components/PlanPicker'
 import { Field } from '../../components/ui'
-import { MARKET_PLANS, MARKET_INFO, SIZES, TEST_SIZE, priceOf, fmtSize, fmtMoney } from '../../data/plans'
+import { MARKET_PLANS, MARKET_INFO, SIZES, TEST_SIZE, priceOf, fmtSize, fmtMoney, promoBanner } from '../../data/plans'
 import { Coin, Pair } from '../../components/Icons'
 import { get, post } from '../../lib/api'
 import { useAuth, useApi } from '../../lib/auth'
@@ -207,8 +207,18 @@ export default function NewChallenge() {
   const [plan, setPlan] = useState(PLAN_ORDER.includes(params.get('plan')) ? params.get('plan') : 'two-step')
   const [size, setSize] = useState(SIZES.includes(+params.get('size')) || +params.get('size') === TEST_SIZE ? +params.get('size') : SIZES.includes(1000000) ? 1000000 : SIZES[Math.floor(SIZES.length / 2)])
   const platform = PLATFORMS[0] // MT5
-  const [code, setCode] = useState('CERA20')
-  const [applied, setApplied] = useState(true)
+  // discount code: prefilled from ?code= or the site banner, checked with the server
+  const [code, setCode] = useState(() => (params.get('code') || promoBanner()?.code || '').toUpperCase())
+  const [promo, setPromo] = useState(() => (!params.get('code') && promoBanner() ? { valid: true, code: promoBanner().code, percent: promoBanner().percent } : null))
+  const [checking, setChecking] = useState(false)
+  const applyCode = async (c = code) => {
+    const v = c.trim().toUpperCase()
+    if (!v) { setPromo(null); return }
+    setChecking(true)
+    try { setPromo(await get(`/promo/${encodeURIComponent(v)}?size=${size}`)) } catch (e) { setPromo({ valid: false, reason: e.message }) } finally { setChecking(false) }
+  }
+  useEffect(() => { if (params.get('code')) applyCode(params.get('code')) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const applied = Boolean(promo?.valid)
   const [step, setStep] = useState(0)
   const [paying, setPaying] = useState(false)
   const [payErr, setPayErr] = useState('')
@@ -262,7 +272,7 @@ export default function NewChallenge() {
   const pay = async (test = false) => {
     setPaying(true); setPayErr('')
     try {
-      const r = await post('/checkout', { market, model: plan, size, platform, promoCode: applied ? code : undefined, ...(test ? { test: true } : {}), ...(crypto ? { coin, pay: 'usdt' } : {}), ...(nairaPay ? { pay: 'naira' } : {}) })
+      const r = await post('/checkout', { market, model: plan, size, platform, promoCode: applied ? promo.code : undefined, ...(test ? { test: true } : {}), ...(crypto ? { coin, pay: 'usdt' } : {}), ...(nairaPay ? { pay: 'naira' } : {}) })
       if (r.bank) { try { sessionStorage.setItem('cera_pending_ref', r.purchase.reference) } catch {} setBank(r.bank); setWaitRef(r.purchase.reference); scrollTo(0, 0); return }
       if (r.pay) { try { sessionStorage.setItem('cera_pending_ref', r.purchase.reference) } catch {} setPayInfo(r.pay); setWaitRef(r.purchase.reference); scrollTo(0, 0); return }
       const done = await post(`/checkout/${r.purchase.reference}/dev-confirm`)
@@ -272,7 +282,7 @@ export default function NewChallenge() {
   }
   const p = PLANS[plan]
   const price = priceOf(p, size)
-  const rate = size !== TEST_SIZE && code.trim().toUpperCase() === 'CERA20' ? 0.2 : 0 // must match the server's PROMOS
+  const rate = size !== TEST_SIZE && applied ? promo.percent / 100 : 0 // the server checks the code again at checkout
   const discount = applied ? Math.round(price * rate) : 0
   const total = price - discount
 
@@ -337,7 +347,7 @@ export default function NewChallenge() {
               {!free && methods.length > 1 && (
                 <Panel title="How do you want to pay?">
                   <div className="grid gap-2 sm:grid-cols-2">
-                    {[['naira', 'Naira', 'Bank transfer from any Nigerian bank'], ['usdt', 'USDT', 'Crypto from any wallet or exchange']].map(([k, t, sub]) => (
+                    {[['naira', 'Naira', 'Bank transfer from any Nigerian bank'], ['usdt', 'Crypto (USDT)', 'PayKassa: pay from any wallet or exchange']].map(([k, t, sub]) => (
                       <button key={k} onClick={() => setChoice(k)} className={`rounded-2xl border p-3.5 text-left transition ${method === k ? 'border-brand-500 bg-brand-50 ring-4 ring-brand-500/10' : 'border-line hover:border-ink/20'}`}><span className="block text-[14px] font-semibold">{t}</span><span className="block text-[12px] text-ink-4">{sub}</span></button>
                     ))}
                   </div>
@@ -400,16 +410,17 @@ export default function NewChallenge() {
                   {p.rules.slice(0, 5).map(([k, v]) => <div key={k} className="flex justify-between gap-4"><dt className="text-ink-3">{k}</dt><dd className="text-right font-medium">{v}</dd></div>)}
                 </dl>
                 <div className="mt-5 flex gap-2">
-                  <div className="relative flex-1"><Tag size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-4" /><input value={code} onChange={(e) => setCode(e.target.value)} className="input h-10 pl-9 text-[14px]" placeholder="Promo code" /></div>
-                  <button onClick={() => setApplied(code.trim().length > 0)} className="btn btn-sm btn-ghost h-10">Apply</button>
+                  <div className="relative flex-1"><Tag size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-4" /><input value={code} onChange={(e) => { setCode(e.target.value.toUpperCase()); setPromo(null) }} onKeyDown={(e) => e.key === 'Enter' && applyCode()} className="input h-10 pl-9 text-[14px] uppercase" placeholder="Discount code" /></div>
+                  <button disabled={checking} onClick={() => applyCode()} className="btn btn-sm btn-ghost h-10">{checking ? '…' : 'Apply'}</button>
                 </div>
-                {applied && (rate ? <div className="mt-2 text-[12.5px] text-brand-600">Code applied: {rate * 100}% off</div> : <div className="mt-2 text-[12.5px] text-red-600">That code isn't valid.</div>)}
+                {promo && (promo.valid ? (size === TEST_SIZE ? <div className="mt-2 text-[12.5px] text-ink-4">Codes don't apply to the test account.</div> : <div className="mt-2 text-[12.5px] text-brand-600">Code {promo.code} applied: {promo.percent}% off</div>) : <div className="mt-2 text-[12.5px] text-red-600">{promo.reason || "That code isn't valid."}</div>)}
                 <div className="mt-5 space-y-2 border-t border-line pt-4 text-[14px]">
                   <div className="flex justify-between"><span className="text-ink-3">Challenge fee</span><span className="num">{fmtMoney(price)}</span></div>
-                  {applied && <div className="flex justify-between text-brand-600"><span>Discount</span><span className="num">({fmtMoney(discount)})</span></div>}
+                  {applied && discount > 0 && <div className="flex justify-between text-brand-600"><span>Discount</span><span className="num">({fmtMoney(discount)})</span></div>}
                   <div className="flex justify-between pt-2 text-[17px] font-semibold"><span>Total</span><span className="num">{free ? <><s className="mr-2 text-[14px] font-normal text-ink-4">{fmtMoney(total)}</s>₦0</> : fmtMoney(total)}</span></div>
                   {free && <div className="text-[12.5px] text-brand-600">Free during our launch. No card needed.</div>}
                 </div>
+                {!free && methods.length > 0 && <div className="mt-4 flex flex-wrap items-center gap-1.5 text-[12.5px] text-ink-3">Pay with {methods.includes('naira') && <span className="rounded-full bg-mist px-2.5 py-1 font-semibold text-ink-2">Naira · bank transfer</span>}{methods.includes('usdt') && <span className="rounded-full bg-mist px-2.5 py-1 font-semibold text-ink-2">USDT crypto · PayKassa</span>}</div>}
                 {step === 0 ? (
                   <button disabled={blocked} onClick={() => setStep(1)} className="btn btn-lg btn-primary mt-5 w-full disabled:opacity-50">{blocked ? 'Sold out' : <>Continue to checkout <ArrowRight size={18} /></>}</button>
                 ) : (

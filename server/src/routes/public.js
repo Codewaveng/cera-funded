@@ -10,6 +10,7 @@ import { freeCheckout } from '../services/settings.js'
 import { forexAvailability } from '../services/forex.js'
 import { alatpayLive, signatureOk as alatSignatureOk, txData, lookup as alatLookup, settle as alatSettle, checkBankOrder } from '../services/alatpay.js'
 import { recordClick } from '../services/affiliates.js'
+import { promoFor, bannerPromo } from '../services/promos.js'
 import rateLimit from 'express-rate-limit'
 import { config } from '../config.js'
 
@@ -19,7 +20,7 @@ r.get('/health', (req, res) => res.json({ ok: true, prices: source }))
 
 r.get('/plans', (req, res) => res.json({ sizes: SIZES, markets: MARKET_INFO, plans: MARKET_PLANS }))
 // the admin's catalogue, read by the site before it first draws (src/main.jsx)
-r.get('/plans/catalog', (req, res) => { res.set('Cache-Control', 'no-cache'); res.json(catalogView()) })
+r.get('/plans/catalog', h(async (req, res) => { res.set('Cache-Control', 'no-cache'); res.json({ ...catalogView(), promo: await bannerPromo() }) }))
 // Forex sizes that can be bought right now (each needs a free Exness demo), and whether checkout is free.
 r.get('/plans/availability', h(async (req, res) => res.json({
   forex: await forexAvailability([...SIZES, TEST_SIZE]), freeCheckout: freeCheckout(), usdNgn: config.usdNgn,
@@ -27,11 +28,18 @@ r.get('/plans/availability', h(async (req, res) => res.json({
   methods: [...(alatpayLive() ? ['naira'] : []), ...(paykassaLive() ? ['usdt'] : [])],
   coins: paykassaLive() ? Object.entries(PAYKASSA_COINS).map(([key, c]) => ({ key, label: c.label, note: c.note || '' })) : [],
 })))
-r.get('/quote', (req, res) => {
-  const q = quote({ market: req.query.market, model: req.query.model, size: Number(req.query.size), promoCode: req.query.promo })
+r.get('/quote', h(async (req, res) => {
+  const size = Number(req.query.size)
+  const promo = req.query.promo ? await promoFor(req.query.promo, size) : null
+  const q = quote({ market: req.query.market, model: req.query.model, size }, promo)
   if (!q) return res.status(400).json({ error: 'Unknown plan' })
-  res.json({ listPrice: q.listPrice, discount: q.discount, total: q.total, promoCode: q.promoCode })
-})
+  res.json({ listPrice: q.listPrice, discount: q.discount, total: q.total, promoCode: q.promoCode, promoError: promo?.reason || null })
+}))
+// check a discount code before checkout (rate limited so codes can't be guessed in bulk)
+r.get('/promo/:code', rateLimit({ windowMs: 10 * 60e3, limit: 40, standardHeaders: true, legacyHeaders: false }), h(async (req, res) => {
+  const p = await promoFor(req.params.code, Number(req.query.size) || 0)
+  res.json(p.rate ? { valid: true, code: p.code, percent: p.percent } : { valid: false, reason: p.reason || 'That code is not valid.' })
+}))
 
 /* ---------- market data (Hyperliquid) ---------- */
 r.get('/markets', (req, res) => res.json({ source, markets: TRADABLE.map(market).filter((m) => m.price) }))

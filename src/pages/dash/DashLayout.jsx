@@ -21,6 +21,7 @@ class PageBoundary extends Component {
 import { AnimatePresence, motion } from 'framer-motion'
 import { LayoutGrid, Layers, PlusCircle, CandlestickChart, NotebookPen, CalendarDays, Wallet, Users, Trophy, Award, ShieldCheck, Bell, Settings, LogOut, Menu, X, LifeBuoy, Gift } from 'lucide-react'
 import Logo from '../../components/Logo'
+import { promoBanner } from '../../data/plans'
 
 const GROUPS = [
   [null, [['/dashboard', 'Trader Desk', LayoutGrid, true], ['/dashboard/accounts', 'Accounts', Layers], ['/dashboard/new-challenge', 'Buy challenge', PlusCircle]]],
@@ -69,11 +70,13 @@ function Sidebar() {
           </div>
         ))}
       </nav>
-      <div className="m-3 overflow-hidden rounded-2xl bg-gradient-to-br from-brand-600 to-brand-900 p-4">
-        <div className="flex items-center gap-2 text-[12px] font-bold text-lime"><Gift size={14} />LAUNCH OFFER</div>
-        <div className="mt-1 text-[15px] font-bold">20% off your next challenge</div>
-        <Link to="/dashboard/new-challenge" className="btn btn-sm btn-lime mt-3 w-full font-bold">Use CERA20</Link>
-      </div>
+      {promoBanner() && (
+        <div className="m-3 overflow-hidden rounded-2xl bg-gradient-to-br from-brand-600 to-brand-900 p-4">
+          <div className="flex items-center gap-2 text-[12px] font-bold text-lime"><Gift size={14} />OFFER</div>
+          <div className="mt-1 text-[15px] font-bold">{promoBanner().percent}% off your next challenge</div>
+          <Link to={`/dashboard/new-challenge?code=${promoBanner().code}`} className="btn btn-sm btn-lime mt-3 w-full font-bold">Use {promoBanner().code}</Link>
+        </div>
+      )}
       <div className="flex items-center gap-3 border-t border-white/10 px-4 py-3">
         <span className="grid h-9 w-9 place-items-center rounded-full bg-gradient-to-br from-brand-400 to-brand-700 text-[13px] font-bold">{(user?.firstName?.[0] || '') + (user?.lastName?.[0] || '')}</span>
         <div className="min-w-0 flex-1"><div className="truncate text-[13.5px] font-bold">{user ? `${user.firstName} ${user.lastName}` : ''}</div><div className="truncate text-[11.5px] text-white/45">{user?.email}</div></div>

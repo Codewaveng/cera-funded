@@ -22,10 +22,14 @@ export const RULES = {
 
 /** Apply the admin's catalogue (Admin > Plans): sizes, prices, names and the rule numbers new accounts start with. */
 let lastCatalog = ''
+let sellOpen = false
+/** Admin switch: keep selling a size when no Exness demo of that balance is free (the buyer waits for a login). */
+export const sellWithoutDemo = () => sellOpen
 export function applyServerCatalog(catalog) {
   const key = JSON.stringify(catalog || null)
   if (!catalog || key === lastCatalog) return
   lastCatalog = key
+  sellOpen = Boolean(catalog.sellWithoutDemo)
   applyCatalog(catalog)
   for (const k of Object.keys(DEFAULT_DETAILS)) {
     const d = MARKET_PLANS.forex[k].details
@@ -38,6 +42,7 @@ export const defaultCatalog = () => ({ sizes: [...DEFAULT_SIZES], models: Object
 /** What Admin > Plans edits: the live sizes, prices and details. */
 export const catalogView = () => ({
   sizes: [...SIZES],
+  sellWithoutDemo: sellOpen,
   models: Object.fromEntries(Object.keys(DEFAULT_DETAILS).map((k) => {
     const m = MARKET_PLANS.forex[k]
     return [k, { ...m.details, blurb: m.details.blurb || '', prices: Object.fromEntries(SIZES.map((s) => [s, m.prices[s] || 0])) }]
@@ -51,15 +56,14 @@ export const PAYOUT = { firstDays: 14, firstProfit: 0.10, nextDays: 7, min: 5000
 // Combined starting balance of a trader's live accounts can't go above this.
 export const MAX_ALLOCATION = 10_000_000
 
-export const PROMOS = { CERA20: 0.2 }
-
-export function quote({ market, model, size, promoCode }) {
+// promo = { rate, code } from services/promos.js promoFor() (discount codes live in the database)
+export function quote({ market, model, size }, promo = null) {
   const plan = MARKET_PLANS[market]?.[model]
   if (!plan || !(SIZES.includes(size) || (size === TEST_SIZE && market === 'forex'))) return null
   const listPrice = priceOf(plan, size)
-  const rate = size === TEST_SIZE ? 0 : PROMOS[(promoCode || '').trim().toUpperCase()] || 0
+  const rate = size === TEST_SIZE ? 0 : promo?.rate || 0
   const discount = Math.round(listPrice * rate)
-  return { listPrice, discount, total: listPrice - discount, promoCode: rate ? promoCode.trim().toUpperCase() : undefined, plan }
+  return { listPrice, discount, total: listPrice - discount, promoCode: rate ? promo.code : undefined, plan }
 }
 
 export function rulesFor(market, model, phase) {

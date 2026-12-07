@@ -4,7 +4,7 @@ import { RefreshCw } from 'lucide-react'
 import { DashTitle, Panel } from './DashLayout'
 import { Segmented } from '../../components/PlanPicker'
 import { useAuth } from '../../lib/auth'
-import { get, post, put } from '../../lib/api'
+import { api, get, post, put } from '../../lib/api'
 import { fmtSize, fmtMoney, SIZES } from '../../data/plans'
 import PartnerCard from '../../components/PartnerCard'
 
@@ -489,7 +489,7 @@ function Plans() {
   const [newSize, setNewSize] = useState('')
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState(null)
-  useEffect(() => { if (s.data) setC({ sizes: s.data.sizes, models: s.data.models }) }, [s.data])
+  useEffect(() => { if (s.data) setC({ sizes: s.data.sizes, models: s.data.models, sellWithoutDemo: Boolean(s.data.sellWithoutDemo) }) }, [s.data])
   if (!c) return <div className="card p-10 text-center text-ink-4">{s.err || 'Loading…'}</div>
   const setModel = (k, patch) => setC({ ...c, models: { ...c.models, [k]: { ...c.models[k], ...patch } } })
   const setPrice = (k, size, v) => setModel(k, { prices: { ...c.models[k].prices, [size]: v === '' ? '' : Number(v.replace(/\D/g, '')) } })
@@ -502,14 +502,14 @@ function Plans() {
   const save = async () => {
     setBusy(true); setMsg(null)
     try {
-      const body = { sizes: c.sizes, models: Object.fromEntries(MODEL_KEYS.map((k) => { const m = c.models[k]; return [k, { name: m.name, tag: m.tag || '', short: m.short || '', blurb: m.blurb || '', targets: m.targets.map(Number), drawdown: Number(m.drawdown), split: Number(m.split), leverage: Number(m.leverage), prices: Object.fromEntries(c.sizes.map((sz) => [sz, Number(m.prices[sz]) || 0])) }] })) }
-      const r = await put('/admin/plans', body); setC({ sizes: r.sizes, models: r.models }); setMsg({ ok: true, t: 'Saved. The site shows the new plans on the next page load.' })
+      const body = { sellWithoutDemo: Boolean(c.sellWithoutDemo), sizes: c.sizes, models: Object.fromEntries(MODEL_KEYS.map((k) => { const m = c.models[k]; return [k, { name: m.name, tag: m.tag || '', short: m.short || '', blurb: m.blurb || '', targets: m.targets.map(Number), drawdown: Number(m.drawdown), split: Number(m.split), leverage: Number(m.leverage), prices: Object.fromEntries(c.sizes.map((sz) => [sz, Number(m.prices[sz]) || 0])) }] })) }
+      const r = await put('/admin/plans', body); setC({ sizes: r.sizes, models: r.models, sellWithoutDemo: Boolean(r.sellWithoutDemo) }); s.reload(); setMsg({ ok: true, t: 'Saved. The site shows the new plans on the next page load.' })
     } catch (e) { setMsg({ ok: false, t: e.message }) } finally { setBusy(false) }
   }
   const reset = async () => {
     if (!confirm('Go back to the default sizes, prices and plan details?')) return
     setBusy(true)
-    try { const r = await post('/admin/plans/reset'); setC({ sizes: r.sizes, models: r.models }); setMsg({ ok: true, t: 'Back to the default plans.' }) } catch (e) { setMsg({ ok: false, t: e.message }) } finally { setBusy(false) }
+    try { const r = await post('/admin/plans/reset'); setC({ sizes: r.sizes, models: r.models, sellWithoutDemo: Boolean(r.sellWithoutDemo) }); setMsg({ ok: true, t: 'Back to the default plans.' }) } catch (e) { setMsg({ ok: false, t: e.message }) } finally { setBusy(false) }
   }
   const num = 'input num h-9 px-2 text-[13.5px]'
   return (
@@ -517,12 +517,13 @@ function Plans() {
       <Panel title="Account sizes and prices" pad={false} action={<span className="text-[12px] text-ink-4">{s.data?.meta?.custom ? `Last saved ${when(s.data.meta.updatedAt)} by ${s.data.meta.updatedBy}` : 'Using the default plans'}</span>}>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-[13.5px]">
-            <thead><tr className="border-b border-line text-[11.5px] uppercase tracking-wider text-ink-4"><th className="px-4 py-2">Account size</th>{MODEL_KEYS.map((k) => <th key={k} className="px-3 py-2">{c.models[k].name} price (₦)</th>)}<th /></tr></thead>
+            <thead><tr className="border-b border-line text-[11.5px] uppercase tracking-wider text-ink-4"><th className="px-4 py-2">Account size</th>{MODEL_KEYS.map((k) => <th key={k} className="px-3 py-2">{c.models[k].name} price (₦)</th>)}<th className="px-3 py-2">Free demos</th><th /></tr></thead>
             <tbody>
               {c.sizes.map((sz) => (
                 <tr key={sz} className="border-b border-line/70 last:border-0">
                   <td className="px-4 py-2 font-bold">{fmtSize(sz)}<div className="num text-[11.5px] font-normal text-ink-4">{naira(sz)}</div></td>
                   {MODEL_KEYS.map((k) => <td key={k} className="px-3 py-2"><input value={c.models[k].prices[sz] ?? ''} onChange={(e) => setPrice(k, sz, e.target.value)} inputMode="numeric" className={`${num} w-32 ${!(Number(c.models[k].prices[sz]) > 0) ? 'ring-2 ring-red-300' : ''}`} /></td>)}
+                  <td className="px-3 py-2">{s.data?.stock?.[sz] != null ? <Pill tone={s.data.stock[sz] ? 'green' : c.sellWithoutDemo ? 'amber' : 'red'}>{s.data.stock[sz] ? `${s.data.stock[sz]} free` : c.sellWithoutDemo ? '0 · still selling' : '0 · sold out'}</Pill> : <span className="text-ink-4">new</span>}</td>
                   <td className="px-3 py-2"><button onClick={() => c.sizes.length > 1 && setC({ ...c, sizes: c.sizes.filter((x) => x !== sz) })} className="btn btn-sm btn-ghost text-red-600">Remove</button></td>
                 </tr>
               ))}
@@ -532,8 +533,12 @@ function Plans() {
         <div className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-3">
           <input value={newSize} onChange={(e) => setNewSize(e.target.value.replace(/\D/g, ''))} onKeyDown={(e) => e.key === 'Enter' && addSize()} placeholder="New size in ₦, e.g. 300000" inputMode="numeric" className="input num h-9 w-56" />
           <button onClick={addSize} className="btn btn-sm btn-ghost">Add size</button>
-          <span className="text-[12px] text-ink-4">A new size needs Exness demos with that balance in the MT5 pool before it can be sold.</span>
+          <span className="text-[12px] text-ink-4">A size sells only while the MT5 pool has a free Exness demo with that balance (naira demo = same amount, dollar demo = amount ÷ USD rate).</span>
         </div>
+        <label className="flex items-start gap-3 border-t border-line px-4 py-3 text-[13.5px]">
+          <input type="checkbox" checked={Boolean(c.sellWithoutDemo)} onChange={(e) => setC({ ...c, sellWithoutDemo: e.target.checked })} className="mt-1 accent-brand-500" />
+          <span><b>Keep selling sizes with no free demo.</b> <span className="text-ink-3">Traders can buy any size; if no demo is free, their account waits ("being set up") and gets its MT5 login automatically as soon as you add a demo of that balance. Off = those sizes show "Sold out".</span></span>
+        </label>
       </Panel>
       <div className="grid gap-4 lg:grid-cols-2">
         {MODEL_KEYS.map((k) => {
@@ -666,6 +671,67 @@ function Wipe() {
   )
 }
 
+/* ---------- Discount codes ---------- */
+function Discounts() {
+  const l = useLoad('/admin/promos')
+  const blank = { code: '', percent: '10', maxUses: '', expiresAt: '', banner: false, note: '' }
+  const [f, setF] = useState(blank)
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState(null)
+  const create = async (e) => {
+    e.preventDefault(); setBusy(true); setMsg(null)
+    try {
+      const r = await post('/admin/promos', { code: f.code.trim() || undefined, percent: Number(f.percent), maxUses: f.maxUses ? Number(f.maxUses) : 0, expiresAt: f.expiresAt || null, banner: f.banner, note: f.note || undefined })
+      setMsg({ ok: true, t: `${r.promo.code} created: ${r.promo.percent}% off.` }); setF(blank); l.reload()
+    } catch (x) { setMsg({ ok: false, t: x.message }) } finally { setBusy(false) }
+  }
+  const upd = async (p, body) => { try { await put(`/admin/promos/${p._id}`, body); l.reload() } catch (x) { alert(x.message) } }
+  const remove = async (p) => { if (!confirm(`Delete ${p.code}? People can't use it any more.`)) return; try { await api(`/admin/promos/${p._id}`, { method: 'DELETE' }); l.reload() } catch (x) { alert(x.message) } }
+  const state = (p) => !p.active ? ['gray', 'off'] : p.expiresAt && new Date(p.expiresAt) < new Date() ? ['red', 'expired'] : p.maxUses && p.uses >= p.maxUses ? ['red', 'used up'] : ['green', 'active']
+  const rows = (l.data?.promos || []).map((p) => {
+    const [tone, label] = state(p)
+    return (
+      <Row key={p._id}>
+        <Td className="font-mono font-bold">{p.code}{p.banner && <div className="mt-1"><Pill tone="blue">site banner</Pill></div>}</Td>
+        <Td className="num font-bold">{p.percent}%</Td>
+        <Td className="num">{p.uses}{p.maxUses ? ` / ${p.maxUses}` : ' / ∞'}</Td>
+        <Td className="text-ink-3">{p.expiresAt ? new Date(p.expiresAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'never'}</Td>
+        <Td><Pill tone={tone}>{label}</Pill>{p.note && <div className="mt-1 text-[12px] text-ink-4">{p.note}</div>}</Td>
+        <Td>
+          <div className="flex flex-wrap gap-1">
+            <button onClick={() => navigator.clipboard?.writeText(p.code)} className="btn btn-sm btn-ghost">Copy</button>
+            <button onClick={() => upd(p, { active: !p.active })} className="btn btn-sm btn-ghost">{p.active ? 'Turn off' : 'Turn on'}</button>
+            <button onClick={() => upd(p, { banner: !p.banner })} className="btn btn-sm btn-ghost">{p.banner ? 'Hide banner' : 'Show in banner'}</button>
+            <button onClick={() => remove(p)} className="btn btn-sm btn-ghost text-red-600">Delete</button>
+          </div>
+        </Td>
+      </Row>
+    )
+  })
+  return (
+    <div className="grid gap-6 xl:grid-cols-[380px_1fr]">
+      <Panel title="New discount code">
+        <form onSubmit={create} className="space-y-3 text-[13px]">
+          <label className="block font-medium">Code <span className="font-normal text-ink-4">(leave blank to generate one)</span><input value={f.code} maxLength={24} onChange={(e) => setF({ ...f, code: e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '') })} placeholder="e.g. EASTER30" className="input mt-1 font-mono uppercase" /></label>
+          <div className="grid grid-cols-2 gap-2">
+            <label className="block font-medium">% off<input required type="number" min="1" max="95" value={f.percent} onChange={(e) => setF({ ...f, percent: e.target.value })} className="input mt-1" /></label>
+            <label className="block font-medium">Max uses <span className="font-normal text-ink-4">(blank = ∞)</span><input type="number" min="1" value={f.maxUses} onChange={(e) => setF({ ...f, maxUses: e.target.value })} className="input mt-1" /></label>
+          </div>
+          <label className="block font-medium">Ends on <span className="font-normal text-ink-4">(optional)</span><input type="date" value={f.expiresAt} onChange={(e) => setF({ ...f, expiresAt: e.target.value })} className="input mt-1" /></label>
+          <label className="block font-medium">Note <span className="font-normal text-ink-4">(only admins see it)</span><input value={f.note} maxLength={200} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="e.g. Twitter Space giveaway" className="input mt-1" /></label>
+          <label className="flex items-center gap-2"><input type="checkbox" checked={f.banner} onChange={(e) => setF({ ...f, banner: e.target.checked })} className="accent-brand-500" />Show this code in the site banner</label>
+          <button disabled={busy} className="btn btn-md btn-primary w-full font-bold">{busy ? 'Creating…' : f.code.trim() ? `Create ${f.code}` : 'Generate a code'}</button>
+          {msg && <div className={`rounded-lg px-3 py-2 ${msg.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-700'}`}>{msg.t}</div>}
+          <p className="text-[12px] text-ink-4">Codes take the % off the challenge fee at checkout (not the ₦100 test account). A use counts when the order is paid. Only one code can be in the banner; it shows across the site and is filled in at checkout.</p>
+        </form>
+      </Panel>
+      <Panel title={`Discount codes (${l.data?.promos?.length ?? '…'})`} pad={false}>
+        <Table head={['Code', 'Off', 'Used', 'Ends', 'Status', '']} rows={rows} empty={l.loading ? 'Loading…' : 'No codes yet.'} />
+      </Panel>
+    </div>
+  )
+}
+
 /* ---------- Email (Brevo): API key, sender, test ---------- */
 function Email() {
   const e = useLoad('/admin/settings/email')
@@ -724,7 +790,7 @@ function PartnerGraphic() {
   return <Panel title="Partner announcement graphic"><PartnerCard affiliates={team.data?.rows || []} /></Panel>
 }
 
-const TABS = { overview: ['Overview', Overview], payouts: ['Withdrawals', Payouts], grants: ['Add account', Grants], support: ['Support', Support], affiliates: ['Affiliates', Affiliates], graphic: ['Partner graphic', PartnerGraphic], payments: ['Payments', Payments], email: ['Email', Email], accounts: ['Accounts', Accounts], pool: ['MT5 pool', Pool], plans: ['Plans', Plans], kyc: ['KYC', Kyc], users: ['Users', Users], wipe: ['Wipe data', Wipe] }
+const TABS = { overview: ['Overview', Overview], payouts: ['Withdrawals', Payouts], grants: ['Add account', Grants], support: ['Support', Support], affiliates: ['Affiliates', Affiliates], graphic: ['Partner graphic', PartnerGraphic], payments: ['Payments', Payments], discounts: ['Discounts', Discounts], email: ['Email', Email], accounts: ['Accounts', Accounts], pool: ['MT5 pool', Pool], plans: ['Plans', Plans], kyc: ['KYC', Kyc], users: ['Users', Users], wipe: ['Wipe data', Wipe] }
 
 export default function Admin() {
   const { user } = useAuth()

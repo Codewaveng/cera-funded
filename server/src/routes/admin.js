@@ -1,6 +1,8 @@
 import { Router } from 'express'
 import { z } from 'zod'
 import bcrypt from 'bcryptjs'
+import { PromoCode } from '../models/index.js'
+import { cleanCode, generateCode, resetBannerCache } from '../services/promos.js'
 import { User, TradingAccount, Payout, Certificate, Purchase, Ticket, AccountGrant, KycFile, Position, Order, Fill, Snapshot, Notification, JournalNote } from '../models/index.js'
 import { grantAccount } from '../services/provisioning.js'
 import { alatpayTest } from '../services/alatpay.js'
@@ -239,6 +241,38 @@ r.post('/mt5/slots/:id/retire', h(async (req, res) => {
   if (!s) throw bad('Slot not found or still assigned')
   res.json({ slot: s })
 }))
+/* ---------- Discount codes ---------- */
+r.get('/promos', h(async (req, res) => res.json({ promos: await PromoCode.find().sort({ createdAt: -1 }).limit(300).lean() })))
+const PromoIn = z.object({
+  code: z.string().max(24).optional(), prefix: z.string().max(10).optional(), percent: z.number().int().min(1).max(95),
+  maxUses: z.number().int().min(0).max(1_000_000).optional(), startsAt: z.string().optional().nullable(), expiresAt: z.string().optional().nullable(),
+  banner: z.boolean().optional(), active: z.boolean().optional(), note: z.string().max(200).optional(),
+})
+const day = (s, end) => { if (!s) return null; const d = new Date(s); if (isNaN(d)) throw bad('Bad date'); if (end && /^\d{4}-\d{2}-\d{2}$/.test(s)) d.setHours(23, 59, 59, 999); return d }
+r.post('/promos', h(async (req, res) => {
+  const d = parse(PromoIn, req.body)
+  const code = d.code ? cleanCode(d.code) : generateCode(d.prefix)
+  if (code.length < 3) throw bad('Codes need at least 3 letters or numbers')
+  if (await PromoCode.exists({ code })) throw bad(`${code} already exists`)
+  if (await User.exists({ $or: [{ referralCode: code }, { 'affiliate.codes.code': code }] })) throw bad(`${code} is an affiliate code. Pick another.`)
+  if (d.banner) await PromoCode.updateMany({ banner: true }, { $set: { banner: false } })
+  const p = await PromoCode.create({ code, percent: d.percent, maxUses: d.maxUses || 0, startsAt: day(d.startsAt), expiresAt: day(d.expiresAt, true), banner: Boolean(d.banner), active: d.active ?? true, note: d.note, createdBy: req.user.email })
+  resetBannerCache()
+  res.status(201).json({ promo: p })
+}))
+r.put('/promos/:id', h(async (req, res) => {
+  const d = parse(PromoIn.partial(), req.body)
+  const p = await PromoCode.findById(req.params.id)
+  if (!p) throw notFound()
+  if (d.banner) await PromoCode.updateMany({ _id: { $ne: p._id }, banner: true }, { $set: { banner: false } })
+  for (const k of ['percent', 'maxUses', 'banner', 'active', 'note']) if (d[k] !== undefined) p[k] = d[k]
+  if (d.startsAt !== undefined) p.startsAt = day(d.startsAt)
+  if (d.expiresAt !== undefined) p.expiresAt = day(d.expiresAt, true)
+  await p.save(); resetBannerCache()
+  res.json({ promo: p })
+}))
+r.delete('/promos/:id', h(async (req, res) => { await PromoCode.deleteOne({ _id: req.params.id }); resetBannerCache(); res.json({ ok: true }) }))
+
 /* ---------- Email (Brevo) ---------- */
 r.get('/settings/email', h(async (req, res) => res.json(emailSettingsView())))
 r.put('/settings/email', h(async (req, res) => {
@@ -272,14 +306,16 @@ r.get('/kyc/file/:id', h(async (req, res) => {
 }))
 
 /* ---------- Plans: sizes, prices and details on sale ---------- */
-r.get('/plans', h(async (req, res) => res.json({ ...catalogView(), meta: catalogMeta(), defaults: DEFAULT_DETAILS })))
+// stock = free Exness demos per size right now (real count, before the "keep selling" switch)
+const realStock = async () => { const pool = await poolSummary(); return Object.fromEntries(SIZES.map((sz) => [sz, Object.values(pool.sizes).filter((x) => Math.abs(x.sizeNgn - sz) <= sz * 0.03).reduce((t, x) => t + x.free, 0)])) }
+r.get('/plans', h(async (req, res) => res.json({ ...catalogView(), meta: catalogMeta(), defaults: DEFAULT_DETAILS, stock: await realStock() })))
 const ModelIn = z.object({
   name: z.string().min(1).max(30), tag: z.string().max(40).optional().default(''), short: z.string().max(80).optional().default(''), blurb: z.string().max(400).optional().default(''),
   targets: z.array(z.number().min(1).max(100)).max(2), drawdown: z.number().min(1).max(100), split: z.number().min(1).max(100), leverage: z.number().int().min(1).max(2000),
   prices: z.record(z.string(), z.number().int().min(1).max(100_000_000)),
 })
 r.put('/plans', h(async (req, res) => {
-  const d = parse(z.object({ sizes: z.array(z.number().int().min(1000).max(1_000_000_000)).min(1).max(20), models: z.object({ 'two-step': ModelIn, 'one-step': ModelIn, instant: ModelIn.optional() }) }), req.body)
+  const d = parse(z.object({ sellWithoutDemo: z.boolean().optional(), sizes: z.array(z.number().int().min(1000).max(1_000_000_000)).min(1).max(20), models: z.object({ 'two-step': ModelIn, 'one-step': ModelIn, instant: ModelIn.optional() }) }), req.body)
   const need = { 'two-step': 2, 'one-step': 1 }
   if (!d.models.instant) d.models.instant = catalogView().models.instant // Instant is off sale; keep its stored values for old accounts
   for (const [k, n] of Object.entries(need)) {
@@ -287,9 +323,9 @@ r.put('/plans', h(async (req, res) => {
     for (const s of d.sizes) if (!(d.models[k].prices[s] > 0)) throw bad(`Set a price for ${d.models[k].name} at ₦${s.toLocaleString('en-NG')}`)
   }
   for (const k of Object.keys(d.models)) d.models[k].prices = Object.fromEntries(d.sizes.map((s) => [s, d.models[k].prices[s]]))
-  const view = await saveCatalog({ sizes: [...new Set(d.sizes)].sort((a, b) => a - b), models: d.models }, req.user.email)
+  const view = await saveCatalog({ sizes: [...new Set(d.sizes)].sort((a, b) => a - b), models: d.models, sellWithoutDemo: Boolean(d.sellWithoutDemo) }, req.user.email)
   console.log(`[plans] updated by ${req.user.email}: sizes ${view.sizes.join(', ')}`)
-  res.json({ ...view, meta: catalogMeta(), defaults: DEFAULT_DETAILS })
+  res.json({ ...view, meta: catalogMeta(), defaults: DEFAULT_DETAILS, stock: await realStock() })
 }))
 r.post('/plans/reset', h(async (req, res) => {
   const view = await resetCatalog()

@@ -5,6 +5,7 @@ import { config } from '../config.js'
 import { h, parse, bad, notFound, forbidden, auth, purchaseRef, payoutRef, displayName } from '../lib/http.js'
 import { open } from '../lib/secret.js'
 import { quote, MARKET_INFO, PAYOUT, MAX_ALLOCATION } from '../services/plans.js'
+import { promoFor } from '../services/promos.js'
 import { payoutState } from '../services/payouts.js'
 import { paystackLive, paystackInit, paystackVerify, fulfil } from '../services/provisioning.js'
 import { paykassaLive, paykassaCreate, PAYKASSA_COINS, usdFor } from '../services/paykassa.js'
@@ -60,7 +61,9 @@ r.post('/checkout', h(async (req, res) => {
   const d = parse(Checkout, req.body)
   // every new challenge runs on MetaTrader 5; crypto challenges are no longer sold
   if (d.market !== 'forex') throw bad('New challenges run on MetaTrader 5 only')
-  const q = quote(d)
+  const promo = d.promoCode ? await promoFor(d.promoCode, d.size) : null
+  if (d.promoCode && !promo.rate && promo.reason) throw bad(promo.reason)
+  const q = quote(d, promo)
   if (!q) throw bad('Unknown plan or size')
   if (d.market === 'crypto') d.platform = 'Hyperliquid'
   else if (!MARKET_INFO.forex.platforms.includes(d.platform || 'MT5')) throw bad('Forex challenges run on MetaTrader 5')

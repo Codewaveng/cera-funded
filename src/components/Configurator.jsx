@@ -2,10 +2,9 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowRight, Target, ShieldAlert, TrendingDown, CalendarDays, Percent, Gauge, Zap, Sparkles, Layers } from 'lucide-react'
-import { MARKET_INFO, MARKET_PLANS, PLAN_ORDER, SIZES, fmtSize, naira } from '../data/plans'
+import { MARKET_INFO, MARKET_PLANS, PLAN_ORDER, SIZES, fmtSize, naira, promoBanner } from '../data/plans'
 import { Coin, Pair } from './Icons'
 
-const PROMO_CODE = 'CERA20' // optional launch code, 20% off at checkout
 
 export default function Configurator() {
   const market = 'forex' // every challenge runs on MetaTrader 5
@@ -106,7 +105,7 @@ export default function Configurator() {
             <Link to={`/dashboard/new-challenge?market=${market}&plan=${model}&size=${size}`} className="btn btn-lg btn-lime mt-6 w-full text-[16px] font-bold">
               Start challenge <ArrowRight size={18} />
             </Link>
-            <div className="mt-3 text-center text-[12px] text-dim">Launch offer: code <b className="text-lime">{PROMO_CODE}</b> takes 20% off at checkout</div>
+            {promoBanner() && <div className="mt-3 text-center text-[12px] text-dim">Offer: code <b className="text-lime">{promoBanner().code}</b> takes {promoBanner().percent}% off at checkout</div>}
           </div>
         </div>
         <div className="card-dark flex flex-wrap items-center justify-center gap-2 p-4 text-[12px] font-bold text-white">

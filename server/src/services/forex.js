@@ -14,7 +14,7 @@ import { bad } from '../lib/http.js'
 import { evaluate, notify } from './risk.js'
 import { watDayKey } from '../lib/http.js'
 import { seal, open } from '../lib/secret.js'
-import { TEST_SIZE, TEST_STOCK } from './plans.js'
+import { TEST_SIZE, TEST_STOCK, sellWithoutDemo } from './plans.js'
 
 export const provider = () => (config.mt5Bridge.url ? 'bridge' : config.metaapi.token ? 'metaapi' : 'mock')
 export const mockMode = () => provider() === 'mock'
@@ -131,6 +131,7 @@ export async function forexAvailability(sizes) {
     }
     const free = slots.filter((s) => fits(s.balanceUsd, size, s.currency)).length
     out[size] = Math.max(0, free - waiting.filter((w) => w.size === size).length - paying.filter((x) => x.size === size).length)
+    if (sellWithoutDemo() && out[size] === 0) out[size] = 99 // admin chose to keep selling; the account waits for a demo
   }
   return out
 }

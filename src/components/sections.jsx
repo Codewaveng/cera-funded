@@ -4,7 +4,7 @@ import { ArrowRight, BadgeCheck, Quote, Globe2, Clock } from 'lucide-react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Marquee, Reveal, Stagger, item } from './motion'
 import { PAYOUTS, TESTIMONIALS, MARKETS } from '../data/mock'
-import { naira, FROM_PRICE } from '../data/plans'
+import { naira, FROM_PRICE, promoBanner } from '../data/plans'
 import Flag from './Flag'
 import { Mark } from './Logo'
 import { Coin, Pair, Metal, MT5, MT5Sign, Logo3P, PayBadges } from './Icons'
@@ -192,6 +192,8 @@ export function PaymentStrip() {
 
 /* ---------- Promo banner (uses generated marketing art) ---------- */
 export function PromoBanner() {
+  const pb = promoBanner()
+  if (!pb || pb.code !== 'CERA20' || pb.percent !== 20) return null // the artwork says CERA20 / 20%
   return (
     <section className="wrap py-10">
       <Reveal>
