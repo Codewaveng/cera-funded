@@ -98,7 +98,7 @@ async function main() {
   // the PC forex worker (FOREX_WORKER=true) leaves crypto to the Render server, so it is never run twice
   if (process.env.FOREX_WORKER !== 'true') { startCryptoEngine(); startBankTransferSweep(); startMailQueue() }
   else console.log('[crypto] engine off on the forex worker (runs on the web server)')
-  if (config.forexWorker) startForexSync()
+  if (config.forexWorker) startForexSync().catch((e) => console.error('[forex] could not start', e.message))
   else { startAssignLoop(); console.log('[forex] MT5 tracking off on this instance (FOREX_WORKER=false); the PC worker tracks trades') }
   server.listen(config.port, () => console.log(`[api] listening on http://localhost:${config.port}`))
 }

@@ -330,7 +330,19 @@ export async function syncAccount(acct) {
   }
 }
 
-export function startForexSync() {
+/** True when this instance can read the pool's sealed passwords (same SECRETS_KEY as the live site). */
+export async function canReadPool() {
+  const s = await Mt5Slot.findOne({ passwordSealed: { $ne: null } }).select('+passwordSealed').lean()
+  if (!s) return true
+  try { open(s.passwordSealed); return true } catch { return false }
+}
+
+export async function startForexSync() {
+  // A wrong SECRETS_KEY would fail every demo's check and mark the whole pool broken, so stop here instead.
+  if (!(await canReadPool())) {
+    console.error('[forex] NOT STARTED: this SECRETS_KEY cannot read the MT5 pool passwords. Copy SECRETS_KEY exactly from Render (or JWT_SECRET if Render has no SECRETS_KEY).')
+    return
+  }
   let running = false
   const run = async () => {
     if (running) return
