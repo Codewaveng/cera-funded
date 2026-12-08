@@ -431,7 +431,7 @@ function parseDemos(text, def) {
     if (parts.length === 4 && head[3] === 'investorPassword' && /^\d+(\.\d+)?$/.test(row.investorPassword || '')) { row.balanceUsd = row.investorPassword; delete row.investorPassword }
     if (!row.balanceUsd && def.balance) row.balanceUsd = def.balance
     row.currency = def.currency
-    const problem = !/^\d{5,12}$/.test(row.login || '') ? 'login must be 5 to 12 digits' : !row.password ? 'password missing' : !row.server ? 'server missing' : ''
+    const problem = !/^\d{5,12}$/.test(row.login || '') ? 'login must be 5 to 12 digits' : !row.password ? 'password missing' : !row.server ? 'server missing' : !/^[A-Za-z][A-Za-z0-9._-]{2,40}$/.test(row.server) && !/^[A-Za-z][A-Za-z0-9._-]{2,40}$/.test(row.password) ? 'server should look like Exness-MT5Trial10' : ''
     return { line: i + 1, row, problem }
   })
 }
@@ -476,7 +476,7 @@ function AddDemos({ onDone }) {
           <div className="max-h-56 overflow-y-auto">{results.map((r, i) => <div key={i} className="flex items-center justify-between gap-3 border-b border-line/60 px-4 py-1.5 text-[13px] last:border-0"><span className="num">{r.login} <span className="text-ink-4">{r.server}</span></span>{r.ok ? <Pill tone="green">added · {r.currency === 'NGN' ? naira(r.balanceUsd) : `$${r.balanceUsd}`}</Pill> : <span className="text-right text-[12.5px] text-red-600">{r.error}</span>}</div>)}</div>
         </div>
       )}
-      <p className="mt-3 text-[12.5px] text-ink-4">Passwords are encrypted as soon as they reach the server and are never shown again. The Windows PC worker hands new demos to waiting buyers within a minute, checking each one (demo, clean balance) before giving it out.</p>
+      <p className="mt-3 text-[12.5px] text-ink-4">Passwords are encrypted as soon as they reach the server and are never shown again. Buyers waiting for this size get their login as soon as a demo is added. The Server column must be the Exness server name (like Exness-MT5Trial10), not a password.</p>
     </Panel>
   )
 }

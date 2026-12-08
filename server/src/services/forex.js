@@ -25,7 +25,11 @@ const TOLERANCE = 0.03 // a slot fits a challenge when its balance is within 3% 
 export const wantFor = (sizeNgn, currency) => (currency === 'NGN' ? sizeNgn : targetUsd(sizeNgn))
 const fits = (balance, sizeNgn, currency) => { const w = wantFor(sizeNgn, currency); return balance >= w * (1 - TOLERANCE) && balance <= w * (1 + TOLERANCE) }
 const range = (w) => ({ $gte: w * (1 - TOLERANCE), $lte: w * (1 + TOLERANCE) })
-const fitQuery = (sizeNgn) => ({ $or: [{ currency: 'NGN', balanceUsd: range(sizeNgn) }, { currency: { $ne: 'NGN' }, balanceUsd: range(targetUsd(sizeNgn)) }] })
+// An MT5 server name looks like "Exness-MT5Trial10": letters first, then letters, digits, dots, dashes. A value with
+// @, $, & or brackets is a password typed into the wrong box, and that demo is never handed out.
+export const SERVER_RE = /^[A-Za-z][A-Za-z0-9._-]{2,40}$/
+export const looksLikeServer = (v) => SERVER_RE.test(String(v || '').trim())
+const fitQuery = (sizeNgn) => ({ server: SERVER_RE, $or: [{ currency: 'NGN', balanceUsd: range(sizeNgn) }, { currency: { $ne: 'NGN' }, balanceUsd: range(targetUsd(sizeNgn)) }] })
 const money = (n, currency) => (currency === 'NGN' ? `₦${Math.round(n).toLocaleString('en-NG')}` : `$${n}`)
 
 /* ---------- bridge ---------- */
@@ -67,10 +71,13 @@ async function metaapi(base, path, { method = 'GET', body } = {}) {
 /** Validate and store Exness demos. rows: [{ login, password, investorPassword?, server, balanceUsd? }] */
 export async function addSlots(rows) {
   const out = []
-  for (const row of rows) {
+  for (let row of rows) {
     const login = String(row.login).trim()
-    const server = String(row.server).trim()
+    let server = String(row.server || '').trim()
     try {
+      // the password and server pasted the other way round: swap them back
+      if (!looksLikeServer(server) && looksLikeServer(row.password)) { const pw = server; server = String(row.password).trim(); row = { ...row, password: pw } }
+      if (!looksLikeServer(server)) throw new Error('Server should look like Exness-MT5Trial10. Check the columns: login, password, server')
       if (!/^\d{5,12}$/.test(login)) throw new Error('MT5 login is numbers only')
       if (!row.password) throw new Error('Master password is required')
       let balanceUsd = Number(row.balanceUsd) || 0
@@ -90,7 +97,7 @@ export async function addSlots(rows) {
       out.push({ login, server, ok: false, error: e.code === 11000 ? 'Already in the pool' : e.message })
     }
   }
-  if (config.forexWorker) await assignPending() // otherwise the PC worker hands them out on its next sync (every minute)
+  await assignPending() // waiting buyers get their login straight away
   return out
 }
 
@@ -109,7 +116,7 @@ export async function recycleSlot(id) {
   s.account = undefined
   s.assignedAt = undefined
   await s.save()
-  if (config.forexWorker) await assignPending()
+  await assignPending()
   return s
 }
 
@@ -174,12 +181,15 @@ export async function assignSlot(acct, onlyId) {
         continue
       }
     }
+    // Without a bridge on this server (the live site on Render) the login is still handed out at once and recorded as a
+    // bridge account, so the PC worker starts tracking it the moment it runs. Mock is only for local testing.
+    const prov = provider() === 'mock' && !config.forexWorker ? 'bridge' : provider()
     acct.mt5 = {
-      login: slot.login, server: slot.server, provider: provider(), slot: slot._id,
-      metaapiAccountId: provider() === 'mock' ? `mock_${slot.login}` : undefined,
+      login: slot.login, server: slot.server, provider: prov, slot: slot._id,
+      metaapiAccountId: prov === 'mock' ? `mock_${slot.login}` : undefined,
       tradePasswordSealed: slot.passwordSealed,
       fxRate: acct.size / startUsd, startUsd, currency: slot.currency === 'NGN' ? 'NGN' : 'USD', linkedAt: new Date(), syncedTo: Math.floor(Date.now() / 1000),
-      state: provider() === 'mock' ? 'mock' : 'connected', lastError: null,
+      state: prov === 'mock' ? 'mock' : provider() === prov ? 'connected' : 'waiting_sync', lastError: null,
     }
     acct.status = 'active'
     acct.history.push({ at: new Date(), event: 'mt5-assigned', note: `${slot.server} ${slot.login}` })
@@ -335,4 +345,27 @@ export function startForexSync() {
   setInterval(() => run().catch((e) => console.error('[forex] sync failed', e.message)), 60_000)
   const label = { bridge: `MT5 bridge at ${config.mt5Bridge.url}`, metaapi: 'MetaApi live', mock: 'mock mode, set MT5_BRIDGE_URL for live Exness tracking' }[provider()]
   console.log(`[forex] MT5 sync every 60s (${label})`)
+}
+
+/** Fix demos added with the password and server the wrong way round (password in the Server box). Passwords stay sealed. */
+export async function repairSlots() {
+  const bad = await Mt5Slot.find({ status: 'free', server: { $not: SERVER_RE } }).select('+passwordSealed')
+  let fixed = 0
+  for (const s of bad) {
+    let pw
+    try { pw = open(s.passwordSealed) } catch { continue }
+    if (!looksLikeServer(pw)) continue
+    try { await Mt5Slot.updateOne({ _id: s._id }, { $set: { server: pw.trim(), passwordSealed: seal(s.server) } }); fixed++ }
+    catch (e) { console.warn(`[forex] could not fix demo ${s.login}: ${e.message}`) }
+  }
+  if (fixed) console.log(`[forex] fixed ${fixed} demo(s) whose password and server were swapped`)
+  return { fixed, stillBad: bad.length - fixed }
+}
+
+/** The live site (no MT5 bridge): hand pooled demos to waiting buyers every minute. Tracking stays with the PC worker. */
+export function startAssignLoop() {
+  const run = () => repairSlots().then(() => assignPending()).catch((e) => console.error('[forex] assigning failed', e.message))
+  setTimeout(run, 5_000)
+  setInterval(run, 60_000)
+  console.log('[forex] handing out MT5 demos from the pool every 60s')
 }

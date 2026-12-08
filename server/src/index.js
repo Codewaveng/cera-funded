@@ -18,7 +18,7 @@ import managerRoutes from './routes/manager.js'
 import { publicExtra, traderExtra } from './routes/extra.js'
 import { startFeed, feed, mids, source } from './services/hyperliquid.js'
 import { startCryptoEngine } from './services/crypto.js'
-import { startForexSync } from './services/forex.js'
+import { startForexSync, startAssignLoop } from './services/forex.js'
 import { loadSettings, startSettingsRefresh } from './services/settings.js'
 import { startBankTransferSweep } from './services/alatpay.js'
 import { ensureDefaultPromo } from './services/promos.js'
@@ -99,7 +99,7 @@ async function main() {
   if (process.env.FOREX_WORKER !== 'true') { startCryptoEngine(); startBankTransferSweep(); startMailQueue() }
   else console.log('[crypto] engine off on the forex worker (runs on the web server)')
   if (config.forexWorker) startForexSync()
-  else console.log('[forex] MT5 sync off on this instance (FOREX_WORKER=false)')
+  else { startAssignLoop(); console.log('[forex] MT5 tracking off on this instance (FOREX_WORKER=false); the PC worker tracks trades') }
   server.listen(config.port, () => console.log(`[api] listening on http://localhost:${config.port}`))
 }
 

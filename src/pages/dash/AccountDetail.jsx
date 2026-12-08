@@ -145,7 +145,7 @@ export default function AccountDetail() {
             a.mt5?.login ? (
               <>
                 <Mt5Login code={a.id} mt5={a.mt5} />
-                <div className="mt-3 flex items-center gap-2 text-[12.5px] text-ink-3"><span className={`h-2 w-2 rounded-full ${a.mt5.lastError ? 'bg-red-500' : 'bg-brand-500'}`} />{a.mt5.state === 'mock' ? 'Demo tracking (no MT5 bridge connected)' : a.mt5.lastError ? 'Sync paused, we are on it' : `Tracked live${res.account.lastSyncedAt ? `, synced ${new Date(res.account.lastSyncedAt).toLocaleTimeString('en-GB')}` : ''}`}</div>
+                <div className="mt-3 flex items-center gap-2 text-[12.5px] text-ink-3"><span className={`h-2 w-2 rounded-full ${a.mt5.lastError ? 'bg-red-500' : 'bg-brand-500'}`} />{a.mt5.state === 'mock' ? 'Demo tracking (no MT5 bridge connected)' : a.mt5.state === 'waiting_sync' && !res.account.lastSyncedAt ? 'Login ready. Live balance tracking starts shortly' : a.mt5.lastError ? 'Sync paused, we are on it' : `Tracked live${res.account.lastSyncedAt ? `, synced ${new Date(res.account.lastSyncedAt).toLocaleTimeString('en-GB')}` : ''}`}</div>
                 <div className="mt-4 rounded-xl bg-brand-50 p-4 text-[13px] leading-relaxed text-brand-800">Log in with MetaTrader 5 on desktop or mobile. {a.mt5.currency === 'NGN' ? <>Your MT5 account is in naira: starting balance <b>{naira(a.size)}</b>.</> : <>Starting balance <b>${Math.round(a.mt5.startUsd).toLocaleString()}</b> = {naira(a.size)}, so every $1 is {naira(a.size / a.mt5.startUsd)}.</>} Trade symbols ending in <b>m</b> (e.g. EURUSDm). Profit split <b>{a.split}%</b>.</div>
               </>
             ) : <SettingUp />          )}

@@ -65,8 +65,8 @@ export async function fulfil(purchaseId, paidAmount) {
   await p.save()
   await notify(p.user, 'account', `${acct.code} is ready`, crypto ? 'Your Hyperliquid challenge is live. Open the terminal and start trading.' : 'Your Exness MT5 login is being set up. It appears on the account page in a moment.', crypto ? {} : { email: { kind: 'purchase', priority: 1, badge: p.provider === 'admin' ? 'Account added' : 'Payment confirmed', subject: p.provider === 'admin' ? `A new account was added for you: ${acct.code}` : `Payment confirmed: ${acct.code} is yours`, title: p.provider === 'admin' ? 'Your new account is ready' : 'Payment received, your challenge is on 🎯', body: 'We are setting up your Exness MT5 login now. You will get it by email and on your account page, usually within minutes.', details: [['Account', acct.code], ['Challenge', `${{ 'two-step': '2 Step', 'one-step': '1 Step', instant: 'Instant' }[p.model] || p.model} · ₦${p.size.toLocaleString('en-NG')}`], ['Amount paid', p.total ? `₦${p.total.toLocaleString('en-NG')}` : 'Free'], ['Order', p.reference]], cta: 'Open my account', link: `/dashboard/accounts/${acct.code}` } })
 
-  if (!crypto && config.forexWorker) {
-    // hand out a pooled Exness demo straight away; if none is free the sync loop retries every minute
+  if (!crypto) {
+    // hand out a pooled Exness demo straight away; if none is free the loop retries every minute
     try { await assignPending() } catch (e) { await TradingAccount.updateOne({ _id: acct._id }, { $set: { 'mt5.lastError': e.message } }) }
   }
   return p
