@@ -106,10 +106,15 @@ function Pool() {
 function Accounts() {
   const [status, setStatus] = useState('')
   const a = useLoad(`/admin/accounts${status ? `?status=${status}` : ''}`, [status])
+  const replaceDemo = async (code) => {
+    if (!window.confirm(`Retire ${code}'s current demo and give it the next free demo of the same size? Use this when the trader can't log in.`)) return
+    try { const r = await post(`/admin/accounts/${code}/replace-demo`); window.alert(r.account?.mt5?.login ? `${code} now has demo ${r.account.mt5.login}. The trader gets the new login by email.` : `${code} is waiting for a free demo of this size. Add one in MT5 pool.`) } catch (e) { window.alert(e.message) }
+    a.reload()
+  }
   const rows = (a.data?.accounts || []).map((x) => (
     <Row key={x._id}><Td className="font-bold">{x.code}</Td><Td>{who(x.user)}<div className="text-[12px] text-ink-4">{x.user?.email}</div></Td><Td>{x.market} · {x.model}</Td><Td className="num">{fmtSize(x.size)}</Td>
       <Td className="num">{naira(x.equity)}<div className={`text-[12px] ${x.equity >= x.size ? 'text-emerald-600' : 'text-red-600'}`}>{((x.equity / x.size - 1) * 100).toFixed(2)}%</div></Td>
-      <Td><Pill tone={TONE[x.status]}>{x.status}</Pill><div className="mt-1 text-[12px] text-ink-4">{x.phase}</div></Td><Td className="text-[12.5px]">{x.mt5?.login ? `${x.mt5.login}` : '—'}{x.mt5?.lastError && <div className="text-red-600">{x.mt5.lastError}</div>}</Td></Row>
+      <Td><Pill tone={TONE[x.status]}>{x.status}</Pill><div className="mt-1 text-[12px] text-ink-4">{x.phase}</div></Td><Td className="text-[12.5px]">{x.mt5?.login ? `${x.mt5.login}` : '—'}{x.mt5?.lastError && <div className="text-red-600">{x.mt5.lastError}</div>}{x.mt5?.lastError && x.status === 'active' && <button onClick={() => replaceDemo(x.code)} className="btn btn-sm btn-ghost mt-1">Give a new demo</button>}</Td></Row>
   ))
   return (
     <Panel title="Trader accounts" pad={false} action={<select value={status} onChange={(e) => setStatus(e.target.value)} className="input h-9 w-auto text-[13px]"><option value="">All</option><option value="active">Active</option><option value="provisioning">Provisioning</option><option value="awaiting_link">Waiting for demo</option><option value="breached">Breached</option><option value="closed">Closed</option></select>}>

@@ -59,6 +59,13 @@ r.post('/accounts/:code/link-mt5', h(async (req, res) => {
   res.json({ account: await syncAccount(a) })
 }))
 
+// Ops: the trader's demo refuses its login; retire it and give the account the next free demo of that size
+r.post('/accounts/:code/replace-demo', h(async (req, res) => {
+  const a = await TradingAccount.findOne({ code: req.params.code })
+  if (!a) throw notFound()
+  res.json({ account: await replaceDemo(a, req.user?.email) })
+}))
+
 r.get('/payouts', h(async (req, res) => res.json({ payouts: await Payout.find({ ...(req.query.status ? { status: req.query.status } : {}), ...(req.query.kind ? { kind: req.query.kind } : {}) }).populate('user', 'email firstName lastName').populate('account', 'code market size').sort({ createdAt: -1 }).lean() })))
 
 r.post('/payouts/:ref/:action', h(async (req, res) => {

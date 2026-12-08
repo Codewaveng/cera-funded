@@ -381,3 +381,18 @@ export function startAssignLoop() {
   setInterval(run, 60_000)
   console.log('[forex] handing out MT5 demos from the pool every 60s')
 }
+
+/** Admin: the trader's demo can't be logged into (wrong password, expired). Retire it and hand out a fresh one. */
+export async function replaceDemo(acct, by) {
+  if (acct.market !== 'forex' || !acct.mt5?.login) throw bad('This account has no MT5 demo to replace')
+  if (acct.status !== 'active') throw bad(`Account is ${acct.status}`)
+  if (Math.round(acct.balance) !== Math.round(acct.size) || Math.round(acct.equity) !== Math.round(acct.size)) throw bad('This account has already traded, so a fresh demo would reset its progress. Fix the demo password instead.')
+  const old = acct.mt5.login
+  if (acct.mt5.slot) await Mt5Slot.updateOne({ _id: acct.mt5.slot }, { $set: { status: 'broken', note: `replaced on ${acct.code}: ${acct.mt5.lastError || 'by admin'}` }, $unset: { account: 1, assignedAt: 1 } })
+  acct.mt5 = undefined
+  acct.status = 'provisioning'
+  acct.history.push({ at: new Date(), event: 'mt5-replaced', note: `${old} retired${by ? ` by ${by}` : ''}` })
+  await acct.save()
+  await assignPending()
+  return TradingAccount.findById(acct._id).lean()
+}
