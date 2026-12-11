@@ -222,8 +222,8 @@ export default function PartnerCard({ affiliates = [] , initial }) {
             <select defaultValue="" onChange={(e) => fill(e.target.value)} className="input mt-1"><option value="" disabled>Pick one…</option>{affiliates.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select>
           </label>
         )}
-        <label className="block text-[12.5px] text-ink-3">Partner name<input value={f.name} maxLength={28} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Captain IB" className="input mt-1" /></label>
-        <label className="block text-[12.5px] text-ink-3">Code<input value={f.code} maxLength={20} onChange={(e) => setF({ ...f, code: e.target.value.toUpperCase().replace(/\s/g, '') })} placeholder="CAPTAINIB" className="input mt-1 font-mono" /></label>
+        <label className="block text-[12.5px] text-ink-3">Partner name<input value={f.name} maxLength={28} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="e.g. Tunde FX" className="input mt-1" /></label>
+        <label className="block text-[12.5px] text-ink-3">Code<input value={f.code} maxLength={20} onChange={(e) => setF({ ...f, code: e.target.value.toUpperCase().replace(/\s/g, '') })} placeholder="TUNDEFX" className="input mt-1 font-mono" /></label>
         <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed border-line bg-mist/50 px-4 py-5 text-[13.5px] font-semibold hover:border-brand-400">
           <ImagePlus size={17} />{photo ? 'Change photo' : 'Add the partner’s photo'}
           <input type="file" accept="image/*" className="hidden" onChange={(e) => pick(e.target.files?.[0])} />

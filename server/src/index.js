@@ -44,7 +44,15 @@ app.use(helmet({
   },
   crossOriginEmbedderPolicy: false,
 }))
-app.use(cors({ origin: config.clientOrigin, credentials: true }))
+app.use(cors({ origin: config.allowedOrigins, credentials: true }))
+// Anyone who lands on the Render address (cera-funded.onrender.com) is sent to cera.ng. Only page visits:
+// /api stays reachable there so payment webhooks already pointed at it keep working.
+app.use((req, res, next) => {
+  if (config.isProd && /\.onrender\.com$/i.test(req.hostname || '') && !req.path.startsWith('/api') && (req.method === 'GET' || req.method === 'HEAD')) {
+    return res.redirect(301, config.clientOrigin + req.originalUrl)
+  }
+  next()
+})
 app.use(cookieParser())
 app.use('/api', publicRoutes) // before json(): the Paystack webhook needs the raw body
 app.use(express.json({ limit: '200kb' }))

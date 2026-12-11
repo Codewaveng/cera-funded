@@ -74,7 +74,7 @@ export async function saveEmailSettings(input, who) {
     if (typeof input.senderName === 'string') set['brevo.senderName'] = input.senderName.trim()
     if (typeof input.replyTo === 'string') set['brevo.replyTo'] = input.replyTo.trim().toLowerCase()
     if (Number.isInteger(input.dailyLimit) && input.dailyLimit >= 10 && input.dailyLimit <= 1_000_000) set['brevo.dailyLimit'] = input.dailyLimit
-    if (typeof input.siteUrl === 'string' && /^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(input.siteUrl.trim().replace(/\/$/, ''))) set['brevo.siteUrl'] = input.siteUrl.trim().replace(/\/$/, '')
+    if (typeof input.siteUrl === 'string' && /^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(input.siteUrl.trim().replace(/\/$/, '')) && !/\.onrender\.com/i.test(input.siteUrl)) set['brevo.siteUrl'] = input.siteUrl.trim().replace(/\/$/, '')
     if (typeof input.apiKey === 'string' && input.apiKey.trim()) {
       const k = input.apiKey.trim()
       if (!k.startsWith('xkeysib-') && !k.startsWith('xsmtpsib-')) throw bad(`That doesn't look like a Brevo API key (it should start with xkeysib-). If your browser filled in a saved password, clear the box and paste the key again.`)

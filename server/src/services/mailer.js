@@ -10,13 +10,14 @@
 // The count is kept per UTC day in the database, so the website and the PC worker share it. Queued emails go out
 // automatically when the new day starts. A failed email never blocks the action that triggered it.
 import { User, EmailOut, EmailDay } from '../models/index.js'
-import { config } from '../config.js'
+import { config, isRenderUrl } from '../config.js'
 import { brevoCreds } from './settings.js'
 
 const API = 'https://api.brevo.com/v3/smtp/email'
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 // links in emails use the site address from Admin > Email (default https://cera.ng), the same on every server
-export const siteUrl = (path = '/') => `${String(brevoCreds().siteUrl || config.clientOrigin || '').replace(/\/$/, '')}${path}`
+// an address saved as the Render URL (cera-funded.onrender.com) is ignored, so emails always link to cera.ng
+export const siteUrl = (path = '/') => { const saved = brevoCreds().siteUrl; return `${String((!isRenderUrl(saved) && saved) || config.clientOrigin || '').replace(/\/$/, '')}${path}` }
 const mask = (e) => String(e || '').replace(/^(.)(.*)(@.*)$/, (m, a, b, c) => `${a}${'*'.repeat(Math.min(b.length, 5))}${c}`)
 export const PRIORITY = { critical: 0, high: 1, normal: 2, low: 3 }
 const day = () => new Date().toISOString().slice(0, 10)

@@ -12,7 +12,16 @@ export function AuthProvider({ children }) {
   }, [])
   useEffect(() => { refresh() }, [refresh])
   const login = async (email, password) => { const d = await post('/auth/login', { email, password }); setUser(d.user); return d.user }
-  const signup = async (body) => { const d = await post('/auth/signup', body); setUser(d.user); return d.user }
+  const signup = async (body) => {
+    try { const d = await post('/auth/signup', body); setUser(d.user); return d.user } catch (e) {
+      // the connection dropped after the server made the account: the retry then says the email exists, but we're signed in
+      if (e.retried && /already exists/i.test(e.message)) {
+        const me = await get('/auth/me').catch(() => null)
+        if (me?.user?.email?.toLowerCase() === String(body.email || '').trim().toLowerCase()) { setUser(me.user); return me.user }
+      }
+      throw e
+    }
+  }
   const logout = async () => { await post('/auth/logout').catch(() => {}); setUser(null) }
   return <AuthCtx.Provider value={{ user, ready, login, signup, logout, refresh, setUser }}>{children}</AuthCtx.Provider>
 }
